@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/suspicious/noTemplateCurlyInString: <> */
+import { execFileSync } from 'node:child_process';
 import type { Configuration } from 'electron-builder';
 
 import { author as _author, displayName, main, name, resources, version } from './package.json';
@@ -11,7 +12,7 @@ const authorSlug = _author.slug;
 const currentYear = new Date().getFullYear();
 const appId = `dev.${authorSlug}.${name}`.toLowerCase();
 
-const buildType: 'light' | 'standard' = process.env.BUILD_TYPE === 'standard' ? 'standard' : 'light';
+const buildType: 'light' | 'standard' = process.env.BUILD_TYPE === 'light' ? 'light' : 'standard';
 
 const s3Bucket = process.env.S3_BUCKET;
 const s3Endpoint = process.env.S3_ENDPOINT;
@@ -21,6 +22,9 @@ console.log(`Building ${buildType} build`);
 export default {
     appId,
     productName: displayName,
+    beforePack() {
+        if (buildType === 'standard') execFileSync('bash', ['scripts/native-bundle.sh'], { stdio: 'inherit' });
+    },
     copyright: `Copyright © ${currentYear} — ${_author.name}`,
 
     publish: [
@@ -134,28 +138,22 @@ export default {
         asar: true,
         extraResources:
             buildType === 'light'
-                ? [
-                      //   {
-                      //       from: 'dist/ffmpeg/darwin-${arch}',
-                      //       to: 'ffmpeg',
-                      //       filter: ['**/*'],
-                      //   },
-                  ]
+                ? []
                 : [
                       {
                           from: 'dist/ffmpeg/darwin-${arch}',
                           to: 'ffmpeg',
-                          filter: ['**/*'],
+                          filter: ['ffmpeg'],
                       },
                       {
                           from: 'dist/pandoc/darwin-${arch}',
                           to: 'pandoc',
-                          filter: ['**/*'],
+                          filter: ['pandoc'],
                       },
                       {
                           from: 'dist/python/darwin',
                           to: 'python',
-                          filter: ['**/*'],
+                          filter: ['convert_geo'],
                       },
                   ],
     },

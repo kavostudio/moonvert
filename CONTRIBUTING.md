@@ -48,8 +48,18 @@ pnpm dev
 
 [T3 Code](t3.json) installs dependencies when it creates a worktree. Each checkout needs its own environment and converter binaries. If startup fails, check [environment validation](src/main/main-env.ts) and confirm install scripts ran.
 
-- **Geospatial conversions** use `python3` from PATH. On a fresh checkout, run `pnpm python:setup`, then `source .venv/bin/activate` before starting the app. Setup replaces any existing `.venv`.
-- **External tools** are prepared by `pnpm build:binaries`. Development expects FFmpeg and Pandoc under `dist/ffmpeg/darwin-arm64/` and `dist/pandoc/darwin-arm64/`. For Pandoc alone, use the [download script](scripts/download-pandoc-darwin.sh).
+- **Geospatial conversions** use `python3` from PATH. On a fresh checkout, run `pnpm python:setup`, then `source .venv/bin/activate` before starting the app. Use Python 3.12 on Apple Silicon.
+- **External tools** for development are installed with `pnpm ensure:binaries`.
+
+### Native dependencies
+
+`pnpm build` and `pnpm build:cli` check the installed binaries against a local manifest. App-only changes reuse them offline. For a fresh install, sign in with `gh auth login`. The [installer](scripts/native-bundle.sh) looks up a bundle matching the native build inputs. It verifies the upstream workflow, branch and commit using GitHub attestations before extracting the archive, then checks each file before installation. `BUILD_TYPE=light pnpm build` skips native dependencies.
+
+If the artifact is missing or expired, or you want to build from source, run `pnpm build:binaries` on Apple Silicon with Xcode Command Line Tools. The build verifies [archive hashes](scripts/native-sources.lock), compiles FFmpeg with static codecs, installs Node and Pandoc and packages the Python helper. Wheels are locked for [the helper](src/python/requirements.txt) and [the AV1 decoder build](scripts/ffmpeg-requirements.txt). Run `bash scripts/check-native-binaries.sh` to retest the executables.
+
+The [native workflow](.github/workflows/native-dependencies.yml) tests pull requests. Pushes to main and release branches that change native inputs also publish an archive. A separate job attests it without release credentials. To refresh an expired artifact, dispatch the workflow on main or release/v2.0.0. [Dependabot](.github/dependabot.yml) groups GitHub Actions updates weekly.
+
+When updating a dependency, verify the upstream checksum or signature before changing its pin. For Node, also update the executable hash in [the CLI build](scripts/build-cli-darwin.sh). Test VideoToolbox on a physical Mac.
 
 ### Verification
 

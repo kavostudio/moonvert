@@ -2,17 +2,14 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-node -e 'if (process.platform !== "darwin" || process.arch !== "arm64" || process.versions.node.split(".")[0] !== "22") throw new Error("Use Node 22 for Apple Silicon")'
-runtime=$(node -p 'process.execPath')
-if otool -L "$runtime" | tail -n +2 | grep -Ev '^[[:space:]]+/(usr/lib|System/Library)/'; then
-  echo "Node links to non-system libraries. Use the official Node 22 binary." >&2
-  exit 1
-fi
-wasm=$(node -p "require.resolve('@imagemagick/magick-wasm/magick.wasm')")
+runtime=dist/node/darwin-arm64/node
+bash scripts/native-bundle.sh
+echo "4f84c06153e97c218e58201e9730761b0b7490aabc7eb176b3c358eca045ea92  $runtime" | shasum -a 256 -c -
+wasm=$("$runtime" -p "require.resolve('@imagemagick/magick-wasm/magick.wasm')")
 helpers=(ffmpeg/darwin-arm64/ffmpeg pandoc/darwin-arm64/pandoc python/darwin/convert_geo)
 for helper in "${helpers[@]}"; do
-  if [[ ! -x "dist/$helper" ]]; then
-    echo "Missing executable dist/$helper. Run pnpm build:binaries first." >&2
+  if [[ ! -x "dist/$helper" ]] || ! lipo -verify_arch arm64 "dist/$helper"; then
+    echo "Missing ARM64 executable dist/$helper. Run pnpm build:binaries first." >&2
     exit 1
   fi
 done
@@ -22,6 +19,7 @@ rm -rf "$out"
 mkdir -p "$out/bin" "$out/node_modules/@imagemagick/magick-wasm"
 cp -R dist/cli "$out/"
 cp "$runtime" "$out/bin/node"
+cp dist/node/darwin-arm64/LICENSE "$out/bin/LICENSE"
 cp "$wasm" "$out/node_modules/@imagemagick/magick-wasm/magick.wasm"
 for helper in "${helpers[@]}"; do
   mkdir -p "$out/$(dirname "$helper")"
