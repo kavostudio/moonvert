@@ -11,24 +11,7 @@
         },
         "enabled": true
     },
-    "formatter": {
-        "enabled": true,
-        "indentStyle": "space",
-        "indentWidth": 2,
-        "lineEnding": "lf",
-        "lineWidth": 80
-    },
-    "javascript": {
-        "formatter": {
-            "arrowParentheses": "asNeeded",
-            "bracketSpacing": true,
-            "indentStyle": "space",
-            "jsxQuoteStyle": "double",
-            "quoteStyle": "single",
-            "semicolons": "asNeeded",
-            "trailingCommas": "es5"
-        }
-    },
+    "formatter": { "enabled": false },
     "linter": {
         "enabled": true,
         "rules": {
