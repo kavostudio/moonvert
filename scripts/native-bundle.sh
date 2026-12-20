@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 # A renderer-only commit can reuse the same native build.
 key=$(shasum -a 256 .github/workflows/native-dependencies.yml scripts/native-sources.lock \
   scripts/native-tools.sh scripts/build-all-binaries.sh scripts/{build-ffmpeg,build-python,download-node,download-pandoc}-darwin.sh \
-  scripts/ffmpeg-requirements.txt src/python/{convert_geo.py,requirements.txt} pyinstaller.spec | shasum -a 256 | cut -d' ' -f1)
+  scripts/ffmpeg-requirements.txt packages/engine/python/{convert_geo.py,requirements.txt} pyinstaller.spec | shasum -a 256 | cut -d' ' -f1)
 files=(node/darwin-arm64/node node/darwin-arm64/LICENSE ffmpeg/darwin-arm64/ffmpeg pandoc/darwin-arm64/pandoc python/darwin/convert_geo)
 
 manifest() (

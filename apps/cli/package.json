@@ -1,0 +1,19 @@
+{
+    "name": "@moonvert/cli",
+    "private": true,
+    "scripts": {
+        "compile": "vite build",
+        "build": "bash ../../scripts/build-cli-darwin.sh",
+        "test:cli": "tsx --test cli.test.ts",
+        "test": "pnpm test:cli && tsx --test standalone.test.ts",
+        "typecheck": "tsc --noEmit"
+    },
+    "dependencies": {
+        "@moonvert/engine": "workspace:*",
+        "zod": "^4.3.5"
+    },
+    "devDependencies": {
+        "vite": "^7.2.6",
+        "tsx": "^4.21.0"
+    }
+}

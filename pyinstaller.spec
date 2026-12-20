@@ -25,7 +25,7 @@ for module_name in collect_modules:
     all_hiddenimports += hiddenimports
 
 a = Analysis(
-    ['src/python/convert_geo.py'],
+    ['packages/engine/python/convert_geo.py'],
     pathex=[],
     binaries=all_binaries,
     datas=all_datas,

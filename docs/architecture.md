@@ -1,12 +1,14 @@
 # Moonvert architecture
 
+[Electron](../apps/desktop) and the [CLI](../apps/cli) bundle the same [engine](../packages/engine). The engine receives its runtime from the caller and has no Electron dependency.
+
 ## How Electron converts a file
 
-1. [Electron startup](../src/main/index.ts) handles Finder opens, creates the window, registers IPC handlers and coordinates cleanup. The [file handler](../src/main/ipc/file-handler.ts) handles dialogs, temporary files, export and clipboard operations.
-2. The [renderer model](../src/renderer/routes/main/model.ts) tracks the queue with Effector and builds requests. [Format rules](../src/shared/config/converter-config.ts) determine allowed conversions. [Conversion types](../src/shared/types/conversion.types.ts) describe requests, progress and results.
-3. The [preload bridge](../src/preload/conversion.ts) sends requests over [Electron IPC](../src/shared/ipc/ipc-config.ts). The [batch handler](../src/main/ipc/conversion-handler.ts) checks licensing, forwards progress and counts a batch once if at least one conversion succeeds.
-4. The [converter registry](../src/main/converters/index.ts) selects a converter. The [conversion manager](../src/main/converters/conversion-manager.ts) limits concurrency and cancels running and queued jobs together.
-5. Converters write [temporary outputs](../src/main/converters/base/base-converter.ts). Saving to a folder is a separate step. The file handler resolves duplicate names and copies results to the destination.
+1. [Electron startup](../apps/desktop/src/main/index.ts) handles Finder opens, creates the window, registers IPC handlers and coordinates cleanup. The [file handler](../apps/desktop/src/main/ipc/file-handler.ts) handles dialogs, temporary files, export and clipboard operations.
+2. The [renderer model](../apps/desktop/src/renderer/routes/main/model.ts) tracks the queue with Effector and builds requests. [Format rules](../packages/engine/src/converter-config.ts) determine allowed conversions. [Conversion types](../packages/engine/src/conversion.types.ts) describe requests, progress and results.
+3. The [preload bridge](../apps/desktop/src/preload/conversion.ts) sends requests over [Electron IPC](../apps/desktop/src/shared/ipc/ipc-config.ts). The [batch handler](../apps/desktop/src/main/ipc/conversion-handler.ts) checks licensing, forwards progress and counts a batch once if at least one conversion succeeds.
+4. The [converter registry](../packages/engine/src/converters/index.ts) selects a converter. The [conversion manager](../packages/engine/src/converters/conversion-manager.ts) limits concurrency and cancels running and queued jobs together.
+5. Converters write [temporary outputs](../packages/engine/src/converters/base/base-converter.ts). Saving to a folder is a separate step. The file handler resolves duplicate names and copies results to the destination.
 
 ## Runtime dependencies
 
@@ -18,13 +20,13 @@
 | Documents and ebooks    | Pandoc                    | Child process                                                   |
 | Geospatial              | Python and GeoPandas      | Python script in development, packaged executable in production |
 
-[Electron Vite](../electron.vite.config.ts) builds the worker entry points. [Electron Builder](../electron-builder.ts) controls which binaries ship. A successful renderer build alone cannot verify either runtime path.
+[Electron Vite](../apps/desktop/electron.vite.config.ts) builds the worker entry points. [Electron Builder](../apps/desktop/electron-builder.ts) controls which binaries ship. A successful renderer build alone cannot verify either runtime path.
 
 ## Running without Electron
 
-The engine receives [paths, encoder selection and logging](../src/main/converters/runtime.ts) from its host. The [Electron adapter](../src/main/ipc/conversion-runtime.ts) resolves app resources. License checks, settings, dialogs and exports stay in Electron.
+The engine receives [paths, encoder selection and logging](../packages/engine/src/converters/runtime.ts) from its host. The [Electron adapter](../apps/desktop/src/main/ipc/conversion-runtime.ts) resolves app resources. License checks, settings, dialogs and exports stay in Electron.
 
-The [development CLI](../src/cli/index.ts) runs under Node 22. Vite bundles the CLI and worker dependencies. The image worker loads its WASM file separately. Build it with `pnpm compile:cli` or run `pnpm test:cli` to build and test. For FFmpeg and Pandoc it checks `dist` before PATH. Geospatial work needs the bundled helper or a Python environment with GeoPandas.
+The [development CLI](../apps/cli/index.ts) runs under Node 22. Vite bundles the CLI and worker dependencies. The image worker loads its WASM file separately. Build it with `pnpm compile:cli` or run `pnpm test:cli` to build and test. For FFmpeg and Pandoc it checks `dist` before PATH. Geospatial work needs the bundled helper or a Python environment with GeoPandas.
 
 ```sh
 node dist/cli/moonvert.mjs formats
