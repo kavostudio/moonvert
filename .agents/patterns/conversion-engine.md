@@ -4,4 +4,4 @@ The [Zod enums](../../src/shared/types/conversion.types.ts) define recognized fo
 
 Follow a [structured conversion](../../src/main/converters/structured/structured-converter.ts) from request to bridge to result. Preserve the file ID and abort signal. Use the [base helpers](../../src/main/converters/base/base-converter.ts) for progress and temporary paths. Keep export separate so a failed job cannot overwrite an original.
 
-When changing [batch execution](../../src/main/ipc/conversion-handler.ts), preserve concurrency limits and unregister jobs on every exit. Check denied batches, mixed results and all-failed batches. Usage increments once per batch with at least one success.
+When changing [batch execution](../../src/main/converters/conversion-manager.ts), preserve concurrency limits and release batch controllers on every exit. Check denied batches, mixed results and all-failed batches. Usage increments once per batch with at least one success.

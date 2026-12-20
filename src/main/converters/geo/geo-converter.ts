@@ -1,4 +1,3 @@
-import { logDebug } from 'main/utils/debug-logger';
 import { basename } from 'node:path';
 import type { GeoConversionRequest } from 'shared/types/conversion.types';
 import { type ConverterFunction, createProgressReporter, prepareOutputPath } from '../base/base-converter';
@@ -12,7 +11,7 @@ function generateGeoSuggestedFileName(sourcePath: string, targetFormat: string):
     return `${fileNameWithoutExt}.${extension}`;
 }
 
-const convert: ConverterFunction<GeoConversionRequest> = async (request, onProgress, abortSignal) => {
+const convert: ConverterFunction<GeoConversionRequest> = async (request, onProgress, abortSignal, runtime) => {
     const { fileId, sourcePath, sourceFormat, targetFormat } = request;
     const progress = createProgressReporter(onProgress, fileId);
 
@@ -22,7 +21,7 @@ const convert: ConverterFunction<GeoConversionRequest> = async (request, onProgr
         return { fileId, success: false, error: errorMsg };
     }
 
-    void logDebug('Geo conversion starting', { fileId, sourcePath, sourceFormat, targetFormat });
+    void runtime.logDebug('Geo conversion starting', { fileId, sourcePath, sourceFormat, targetFormat });
 
     progress.processing(3, 'Starting geo conversion...');
 
@@ -38,7 +37,7 @@ const convert: ConverterFunction<GeoConversionRequest> = async (request, onProgr
 
         progress.processing(7, `Reading ${sourceFormat.toUpperCase()} file...`);
 
-        const outputPath = await prepareOutputPath(sourcePath, targetFormat);
+        const outputPath = await prepareOutputPath(sourcePath, targetFormat, runtime.outputDirectory);
 
         const result = await $$pythonBridge.convert({
             sourcePath,
@@ -48,6 +47,7 @@ const convert: ConverterFunction<GeoConversionRequest> = async (request, onProgr
             onProgress,
             fileId,
             abortSignal,
+            runtime,
             initialProgress: 15,
             expectedEndProgress: 95,
         });
@@ -75,7 +75,7 @@ const convert: ConverterFunction<GeoConversionRequest> = async (request, onProgr
         };
     } catch (error) {
         const errorMsg = error instanceof Error ? error.message : 'Unknown error';
-        void logDebug('Geo conversion failed', { fileId, error: errorMsg });
+        void runtime.logDebug('Geo conversion failed', { fileId, error: errorMsg });
         progress.failed(errorMsg);
         return { fileId, success: false, error: errorMsg };
     }

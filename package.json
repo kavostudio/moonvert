@@ -24,6 +24,8 @@
     "start": "electron-vite preview",
     "predev": "run-s clean:dev",
     "dev": "cross-env NODE_ENV=development electron-vite dev --watch",
+    "test:cli": "pnpm compile:cli && tsx --test src/cli/cli.test.ts",
+    "compile:cli": "vite build --config src/cli/vite.config.ts",
     "compile:app": "electron-vite build",
     "compile:packageJSON": "tsx ./src/lib/electron-app/release/modules/prebuild.ts",
     "prebuild": "run-s clean:dev compile:app compile:packageJSON",

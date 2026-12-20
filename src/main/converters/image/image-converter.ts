@@ -1,5 +1,4 @@
 import { stat } from 'fs/promises';
-import { logDebug } from 'main/utils/debug-logger';
 import type { ImageConversionOptions, ImageConversionRequest } from 'shared/types/conversion.types';
 import { type ConverterFunction, createProgressReporter, generateSuggestedFileName, prepareOutputPath } from '../base/base-converter';
 import { $$magickBridge } from '../bridges/worker-based/magick-bridge';
@@ -10,7 +9,7 @@ const defaultOptions: ImageConversionOptions = {
     lossless: false,
 };
 
-const convert: ConverterFunction<ImageConversionRequest> = async (request, onProgress, abortSignal) => {
+const convert: ConverterFunction<ImageConversionRequest> = async (request, onProgress, abortSignal, runtime) => {
     const { fileId, sourcePath, sourceFormat, targetFormat, imageOptions } = request;
     const progress = createProgressReporter(onProgress, fileId);
 
@@ -20,12 +19,12 @@ const convert: ConverterFunction<ImageConversionRequest> = async (request, onPro
         return { fileId, success: false, error: errorMsg };
     }
 
-    void logDebug('Image conversion starting', { fileId, sourcePath, sourceFormat, targetFormat });
+    void runtime.logDebug('Image conversion starting', { fileId, sourcePath, sourceFormat, targetFormat });
 
     progress.processing(0, 'Starting image conversion...');
 
     const options = { ...defaultOptions, ...imageOptions };
-    const outputPath = await prepareOutputPath(sourcePath, targetFormat);
+    const outputPath = await prepareOutputPath(sourcePath, targetFormat, runtime.outputDirectory);
 
     progress.processing(25, 'Processing with ImageMagick...');
 
@@ -39,6 +38,7 @@ const convert: ConverterFunction<ImageConversionRequest> = async (request, onPro
             onProgress,
             fileId,
             abortSignal,
+            runtime,
         });
 
         progress.processing(75, 'Finalizing conversion...');
@@ -62,7 +62,7 @@ const convert: ConverterFunction<ImageConversionRequest> = async (request, onPro
         };
     } catch (error) {
         const errorMsg = error instanceof Error ? error.message : 'Unknown error';
-        void logDebug('Image conversion failed', { fileId, error: errorMsg });
+        void runtime.logDebug('Image conversion failed', { fileId, error: errorMsg });
         progress.failed(errorMsg);
         return { fileId, success: false, error: `Image conversion failed: ${errorMsg}` };
     }

@@ -1,9 +1,8 @@
-import { logDebug } from 'main/utils/debug-logger';
 import type { AudioConversionRequest } from 'shared/types/conversion.types';
 import { type ConverterFunction, createProgressReporter, generateSuggestedFileName, prepareOutputPath } from '../base/base-converter';
 import { $$ffmpegBridge } from 'main/converters/bridges/process-based/ffmpeg/ffmpeg-bridge';
 
-const convert: ConverterFunction<AudioConversionRequest> = async (request, onProgress, abortSignal) => {
+const convert: ConverterFunction<AudioConversionRequest> = async (request, onProgress, abortSignal, runtime) => {
     const { fileId, sourcePath, sourceFormat, targetFormat, audioOptions } = request;
     const progress = createProgressReporter(onProgress, fileId);
 
@@ -13,11 +12,11 @@ const convert: ConverterFunction<AudioConversionRequest> = async (request, onPro
         return { fileId, success: false, error: errorMsg };
     }
 
-    void logDebug('Audio conversion starting', { fileId, sourcePath, sourceFormat, targetFormat });
+    void runtime.logDebug('Audio conversion starting', { fileId, sourcePath, sourceFormat, targetFormat });
 
     progress.processing(0, 'Starting audio conversion...');
 
-    const outputPath = await prepareOutputPath(sourcePath, targetFormat);
+    const outputPath = await prepareOutputPath(sourcePath, targetFormat, runtime.outputDirectory);
 
     const result = await $$ffmpegBridge.convertAudio({
         sourcePath,
@@ -27,12 +26,13 @@ const convert: ConverterFunction<AudioConversionRequest> = async (request, onPro
         onProgress,
         fileId,
         abortSignal,
+        runtime,
         audioOptions,
     });
 
     if (!result.success) {
         const errorMsg = result.error || 'Conversion failed';
-        void logDebug('Audio conversion failed', { fileId, error: errorMsg });
+        void runtime.logDebug('Audio conversion failed', { fileId, error: errorMsg });
         progress.failed(errorMsg);
         return { fileId, success: false, error: errorMsg };
     }

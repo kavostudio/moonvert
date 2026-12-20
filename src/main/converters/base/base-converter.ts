@@ -1,8 +1,7 @@
 import { randomBytes } from 'crypto';
-import { app } from 'electron';
 import { mkdir } from 'fs/promises';
 import { basename, dirname, join } from 'path';
-import { config } from 'shared/config/app-config';
+import type { ConversionRuntime } from '../runtime';
 import type {
     CompletedConversionProgress,
     ConversionProgress,
@@ -13,12 +12,12 @@ import type {
     ProcessingConversionProgress,
 } from 'shared/types/conversion.types';
 
-function generateOutputPath(sourcePath: string, targetFormat: FileFormat): string {
+function generateOutputPath(sourcePath: string, targetFormat: FileFormat, outputDirectory: string): string {
     const fileNameWithoutExt = basename(sourcePath).replace(/\.[^/.]+$/, '');
     const uniqueId = randomBytes(8).toString('hex');
     const outputFileName = `${fileNameWithoutExt}-${uniqueId}.${targetFormat}`;
 
-    return join(app.getPath('temp'), config.tempFolders.fileDropsTempFolder, outputFileName);
+    return join(outputDirectory, outputFileName);
 }
 
 export function generateSuggestedFileName(sourcePath: string, targetFormat: FileFormat): string {
@@ -26,8 +25,8 @@ export function generateSuggestedFileName(sourcePath: string, targetFormat: File
     return `${fileNameWithoutExt}.${targetFormat}`;
 }
 
-export async function prepareOutputPath(sourcePath: string, targetFormat: FileFormat): Promise<string> {
-    const outputPath = generateOutputPath(sourcePath, targetFormat);
+export async function prepareOutputPath(sourcePath: string, targetFormat: FileFormat, outputDirectory: string): Promise<string> {
+    const outputPath = generateOutputPath(sourcePath, targetFormat, outputDirectory);
     await mkdir(dirname(outputPath), { recursive: true });
     return outputPath;
 }
@@ -83,4 +82,5 @@ export type ConverterFunction<T extends ConversionRequest> = (
     request: T,
     onProgress: (progress: ConversionProgress) => void,
     abortSignal: AbortSignal,
+    runtime: ConversionRuntime,
 ) => Promise<ConversionResult>;
