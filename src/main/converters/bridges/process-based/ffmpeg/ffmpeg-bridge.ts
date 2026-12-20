@@ -1,10 +1,6 @@
-import { app } from 'electron';
 import { abortable } from 'main/utils/abortable';
-import { logDebug } from 'main/utils/debug-logger';
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
 import type { AudioFileFormat, AudioConversionOptions as AudioOptions, VideoFileFormat } from 'shared/types/conversion.types';
 import { createProgressReporter } from '../../../base/base-converter';
 import type { BridgeConversionOptions, BridgeConversionResult } from '../../bridge.types';
@@ -16,22 +12,9 @@ type ConversionResult = BridgeConversionResult<{}, {}>;
 type AudioConversionOptions = BridgeConversionOptions<AudioFileFormat, AudioFileFormat, { audioOptions?: Partial<AudioOptions> }>;
 type AudioConversionResult = BridgeConversionResult<{}, {}>;
 
-const isDev = process.env.NODE_ENV === 'development';
-
-function getFfmpegPath(): string {
-    if (isDev) {
-        const localPath = join(app.getAppPath(), 'dist', 'ffmpeg', 'darwin-arm64', 'ffmpeg');
-        if (existsSync(localPath)) {
-            return localPath;
-        }
-        throw new Error('FFmpeg binary not found. Run: ./scripts/download-ffmpeg-darwin.sh');
-    }
-    return join(process.resourcesPath, 'ffmpeg', 'ffmpeg');
-}
-
-function getDurationMs(ffmpegPath: string, sourcePath: string): Promise<number> {
+function getDurationMs(ffmpegPath: string, sourcePath: string, signal: AbortSignal): Promise<number> {
     return new Promise((resolve) => {
-        const ffmpeg = spawn(ffmpegPath, ['-i', sourcePath, '-f', 'null', '-']);
+        const ffmpeg = spawn(ffmpegPath, ['-i', sourcePath, '-f', 'null', '-'], { signal, timeout: 2000 });
         let stderrOutput = '';
 
         ffmpeg.stderr?.on('data', (chunk) => {
@@ -52,17 +35,11 @@ function getDurationMs(ffmpegPath: string, sourcePath: string): Promise<number> 
         });
 
         ffmpeg.on('error', () => resolve(0));
-
-        // Kill quickly - we only need metadata which appears immediately
-        setTimeout(() => {
-            if (!ffmpeg.killed) {
-                ffmpeg.kill('SIGTERM');
-            }
-        }, 2000);
     });
 }
 
 type RunFfmpegParams = {
+    logDebug: ConversionOptions['runtime']['logDebug'];
     ffmpegPath: string;
     args: string[];
     fileId: string;
@@ -72,7 +49,7 @@ type RunFfmpegParams = {
 };
 
 function runFfmpegProcess(params: RunFfmpegParams): { process: ReturnType<typeof spawn>; promise: Promise<void> } {
-    const { ffmpegPath, args, fileId, durationMs, mediaType, onProgress } = params;
+    const { logDebug, ffmpegPath, args, fileId, durationMs, mediaType, onProgress } = params;
     const ffmpegProcess = spawn(ffmpegPath, args);
     let errorOutput = '';
     let lastProgress = 5;
@@ -128,6 +105,7 @@ function runFfmpegProcess(params: RunFfmpegParams): { process: ReturnType<typeof
 }
 
 type RunFfmpegOptions = {
+    runtime: ConversionOptions['runtime'];
     args: string[];
     sourcePath: string;
     targetPath: string;
@@ -141,12 +119,14 @@ async function runFfmpeg(options: RunFfmpegOptions): Promise<ConversionResult> {
     const { args, sourcePath, targetPath, fileId, onProgress, abortSignal, mediaType } = options;
     const progress = createProgressReporter(onProgress, fileId);
 
-    const ffmpegPath = getFfmpegPath();
-    const durationMs = await getDurationMs(ffmpegPath, sourcePath);
+    const { ffmpegPath, logDebug } = options.runtime;
+    const durationMs = await getDurationMs(ffmpegPath, sourcePath, abortSignal);
 
     progress.processing(5, `Starting ${mediaType} conversion...`);
 
+    abortSignal.throwIfAborted();
     const { process: ffmpegProcess, promise } = runFfmpegProcess({
+        logDebug,
         ffmpegPath,
         args,
         fileId,
@@ -184,14 +164,14 @@ async function runFfmpeg(options: RunFfmpegOptions): Promise<ConversionResult> {
 
 async function convert(options: ConversionOptions): Promise<ConversionResult> {
     const { sourcePath, targetPath, targetFormat, onProgress, fileId, abortSignal } = options;
-    const args = buildVideoArgs(sourcePath, targetPath, targetFormat);
-    return runFfmpeg({ args, sourcePath, targetPath, fileId, onProgress, abortSignal, mediaType: 'video' });
+    const args = buildVideoArgs(sourcePath, targetPath, targetFormat, options.runtime.videoEncoder);
+    return runFfmpeg({ runtime: options.runtime, args, sourcePath, targetPath, fileId, onProgress, abortSignal, mediaType: 'video' });
 }
 
 async function convertAudio(options: AudioConversionOptions): Promise<AudioConversionResult> {
     const { sourcePath, targetPath, targetFormat, onProgress, fileId, abortSignal, audioOptions } = options;
     const args = buildAudioArgs(sourcePath, targetPath, targetFormat, audioOptions);
-    return runFfmpeg({ args, sourcePath, targetPath, fileId, onProgress, abortSignal, mediaType: 'audio' });
+    return runFfmpeg({ runtime: options.runtime, args, sourcePath, targetPath, fileId, onProgress, abortSignal, mediaType: 'audio' });
 }
 
 export const $$ffmpegBridge = {

@@ -1,3 +1,4 @@
+import type { ConversionRuntime } from '../../../runtime';
 import type { AudioFileFormat, AudioConversionOptions as AudioOptions, VideoFileFormat } from 'shared/types/conversion.types';
 
 type VideoPreset = {
@@ -131,7 +132,7 @@ const AUDIO_PRESETS: Record<AudioFileFormat, AudioPreset> = {
     wv: { codec: 'wavpack' },
 };
 
-export function buildVideoArgs(sourcePath: string, targetPath: string, targetFormat: VideoFileFormat): string[] {
+export function buildVideoArgs(sourcePath: string, targetPath: string, targetFormat: VideoFileFormat, encoder: ConversionRuntime['videoEncoder']): string[] {
     const args = ['-y', '-i', sourcePath];
 
     // GIF uses complex filter instead of codecs
@@ -142,7 +143,7 @@ export function buildVideoArgs(sourcePath: string, targetPath: string, targetFor
     }
 
     const preset = VIDEO_PRESETS[targetFormat];
-    const useHardwareAccel = process.platform === 'darwin' && preset.hwAccel;
+    const useHardwareAccel = encoder === 'videotoolbox';
 
     // Only map first video stream and audio streams
     // Using 0:v:0 excludes attached pictures (thumbnails) that cause encoding issues

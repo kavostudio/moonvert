@@ -37,43 +37,43 @@ export function getConverter(sourceFormat: FileFormat, targetFormat: FileFormat)
     }
 
     if (isConvertableImageFormat(sourceFormat)) {
-        return async (request, onProgress, abortSignal) => {
-            const result = await $$imageConverter.convert(request as ImageConversionRequest, onProgress, abortSignal);
+        return async (request, onProgress, abortSignal, runtime) => {
+            const result = await $$imageConverter.convert(request as ImageConversionRequest, onProgress, abortSignal, runtime);
             return result;
         };
     }
 
     if (isConvertableGeoFormat(sourceFormat)) {
-        return async (request, onProgress, abortSignal) => {
-            const result = await $$geoConverter.convert(request as GeoConversionRequest, onProgress, abortSignal);
+        return async (request, onProgress, abortSignal, runtime) => {
+            const result = await $$geoConverter.convert(request as GeoConversionRequest, onProgress, abortSignal, runtime);
             return result;
         };
     }
 
     if ((isConvertableDocumentFormat(sourceFormat) || isConvertableEbookFormat(sourceFormat)) && (isDocumentTargetFormat(targetFormat) || isEbookTargetFormat(targetFormat))) {
-        return async (request, onProgress, abortSignal) => {
-            const result = await $$documentConverter.convert(request as DocumentConversionRequest, onProgress, abortSignal);
+        return async (request, onProgress, abortSignal, runtime) => {
+            const result = await $$documentConverter.convert(request as DocumentConversionRequest, onProgress, abortSignal, runtime);
             return result;
         };
     }
 
     if (isConvertableVideoFormat(sourceFormat) && isVideoTargetFormat(targetFormat)) {
-        return async (request, onProgress, abortSignal) => {
-            const result = await $$videoConverter.convert(request as VideoConversionRequest, onProgress, abortSignal);
+        return async (request, onProgress, abortSignal, runtime) => {
+            const result = await $$videoConverter.convert(request as VideoConversionRequest, onProgress, abortSignal, runtime);
             return result;
         };
     }
 
     if (isConvertableAudioFormat(sourceFormat) && isAudioTargetFormat(targetFormat)) {
-        return async (request, onProgress, abortSignal) => {
-            const result = await $$audioConverter.convert(request as AudioConversionRequest, onProgress, abortSignal);
+        return async (request, onProgress, abortSignal, runtime) => {
+            const result = await $$audioConverter.convert(request as AudioConversionRequest, onProgress, abortSignal, runtime);
             return result;
         };
     }
 
     if (isConvertableStructuredFormat(sourceFormat) && isStructuredTargetFormat(targetFormat)) {
-        return async (request, onProgress, abortSignal) => {
-            const result = await $$structuredConverter.convert(request as StructuredConversionRequest, onProgress, abortSignal);
+        return async (request, onProgress, abortSignal, runtime) => {
+            const result = await $$structuredConverter.convert(request as StructuredConversionRequest, onProgress, abortSignal, runtime);
             return result;
         };
     }

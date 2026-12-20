@@ -1,30 +1,12 @@
-import { app } from 'electron';
 import { abortable } from 'main/utils/abortable';
-import { logDebug } from 'main/utils/debug-logger';
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
 import type { DocumentFileFormat, EbookFileFormat } from 'shared/types/conversion.types';
 import { createProgressReporter } from '../../base/base-converter';
 import type { BridgeConversionOptions, BridgeConversionResult } from '../bridge.types';
 
 type ConversionOptions = BridgeConversionOptions<DocumentFileFormat | EbookFileFormat, DocumentFileFormat | EbookFileFormat>;
 type ConversionResult = BridgeConversionResult<{}, {}>;
-
-function getPandocPath(): string {
-    const isDev = process.env.NODE_ENV === 'development';
-
-    if (isDev) {
-        const localPath = join(app.getAppPath(), 'dist', 'pandoc', 'darwin-arm64', 'pandoc');
-        if (existsSync(localPath)) {
-            return localPath;
-        }
-        throw new Error('Pandoc binary not found. Run: ./scripts/download-pandoc-darwin.sh');
-    }
-
-    return join(process.resourcesPath, 'pandoc', 'pandoc');
-}
 
 const FORMAT_MAP: Record<DocumentFileFormat | EbookFileFormat, string> = {
     md: 'markdown',
@@ -45,12 +27,13 @@ function mapFormatToPandoc(format: DocumentFileFormat | EbookFileFormat): string
 }
 
 type RunPandocParams = {
+    logDebug: ConversionOptions['runtime']['logDebug'];
     pandocPath: string;
     args: string[];
     fileId: string;
 };
 
-function runPandocProcess({ pandocPath, args, fileId }: RunPandocParams): { process: ReturnType<typeof spawn>; promise: Promise<void> } {
+function runPandocProcess({ pandocPath, args, fileId, logDebug }: RunPandocParams): { process: ReturnType<typeof spawn>; promise: Promise<void> } {
     const pandocProcess = spawn(pandocPath, args);
     let errorOutput = '';
 
@@ -88,16 +71,16 @@ async function convert(options: ConversionOptions): Promise<ConversionResult> {
     const { sourcePath, targetPath, sourceFormat, targetFormat, onProgress, fileId, abortSignal } = options;
     const progress = createProgressReporter(onProgress, fileId);
 
+    const { pandocPath, logDebug } = options.runtime;
     void logDebug('Pandoc conversion starting', { fileId, sourcePath, targetPath, sourceFormat, targetFormat });
 
     progress.processing(10, 'Starting Pandoc conversion...');
 
-    const pandocPath = getPandocPath();
     const args = [sourcePath, '-f', mapFormatToPandoc(sourceFormat), '-t', mapFormatToPandoc(targetFormat), '-o', targetPath];
 
-    const { process: pandocProcess, promise } = runPandocProcess({ pandocPath, args, fileId });
-
     progress.processing(33, 'Converting document...');
+    abortSignal.throwIfAborted();
+    const { process: pandocProcess, promise } = runPandocProcess({ pandocPath, args, fileId, logDebug });
 
     const outcome = await abortable({
         signal: abortSignal,

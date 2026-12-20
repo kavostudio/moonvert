@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { parentPort } from 'node:worker_threads';
 import { ImageMagick, initializeImageMagick, MagickFormat } from '@imagemagick/magick-wasm';
 import { readFileSync } from 'node:fs';
@@ -9,7 +10,7 @@ let initialized = false;
 
 async function ensureInitialized(): Promise<void> {
     if (!initialized) {
-        const wasmPath = require.resolve('@imagemagick/magick-wasm/magick.wasm');
+        const wasmPath = createRequire(import.meta.url).resolve('@imagemagick/magick-wasm/magick.wasm');
         const wasmBytes = readFileSync(wasmPath);
         await initializeImageMagick(wasmBytes);
         initialized = true;

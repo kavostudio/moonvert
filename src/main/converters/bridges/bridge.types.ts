@@ -1,3 +1,4 @@
+import type { ConversionRuntime } from '../runtime';
 import type { ConversionProgress, FileFormat } from 'shared/types/conversion.types';
 
 export type BridgeConversionOptions<SourceFormat extends FileFormat, TargetFormat extends FileFormat, AdditionalOptions extends object = {}> = {
@@ -8,6 +9,7 @@ export type BridgeConversionOptions<SourceFormat extends FileFormat, TargetForma
     onProgress: (progress: ConversionProgress) => void;
     fileId: string;
     abortSignal: AbortSignal;
+    runtime: ConversionRuntime;
 } & AdditionalOptions;
 
 export type BridgeConversionResult<SuccessFields extends object, ErrorFields extends object> = {

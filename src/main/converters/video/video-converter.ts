@@ -1,9 +1,8 @@
-import { logDebug } from 'main/utils/debug-logger';
 import type { VideoConversionRequest } from 'shared/types/conversion.types';
 import { type ConverterFunction, createProgressReporter, generateSuggestedFileName, prepareOutputPath } from '../base/base-converter';
 import { $$ffmpegBridge } from 'main/converters/bridges/process-based/ffmpeg/ffmpeg-bridge';
 
-const convert: ConverterFunction<VideoConversionRequest> = async (request, onProgress, abortSignal) => {
+const convert: ConverterFunction<VideoConversionRequest> = async (request, onProgress, abortSignal, runtime) => {
     const { fileId, sourcePath, sourceFormat, targetFormat } = request;
     const progress = createProgressReporter(onProgress, fileId);
 
@@ -13,11 +12,11 @@ const convert: ConverterFunction<VideoConversionRequest> = async (request, onPro
         return { fileId, success: false, error: errorMsg };
     }
 
-    void logDebug('Video conversion starting', { fileId, sourcePath, sourceFormat, targetFormat });
+    void runtime.logDebug('Video conversion starting', { fileId, sourcePath, sourceFormat, targetFormat });
 
     progress.processing(0, 'Starting video conversion...');
 
-    const outputPath = await prepareOutputPath(sourcePath, targetFormat);
+    const outputPath = await prepareOutputPath(sourcePath, targetFormat, runtime.outputDirectory);
 
     const result = await $$ffmpegBridge.convert({
         sourcePath,
@@ -27,11 +26,12 @@ const convert: ConverterFunction<VideoConversionRequest> = async (request, onPro
         onProgress,
         fileId,
         abortSignal,
+        runtime,
     });
 
     if (!result.success) {
         const errorMsg = result.error || 'Conversion failed';
-        void logDebug('Video conversion failed', { fileId, error: errorMsg });
+        void runtime.logDebug('Video conversion failed', { fileId, error: errorMsg });
         progress.failed(errorMsg);
         return { fileId, success: false, error: errorMsg };
     }

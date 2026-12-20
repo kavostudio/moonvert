@@ -1,12 +1,9 @@
 import archiver from 'archiver';
-import { app } from 'electron';
 import { abortable } from 'main/utils/abortable';
-import { logDebug } from 'main/utils/debug-logger';
 import { randomBytes } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { spawn } from 'node:child_process';
 import type { GeoFileFormat } from 'shared/types/conversion.types';
 import { z } from 'zod';
@@ -49,26 +46,6 @@ const PythonProgressMessageSchema = z.discriminatedUnion('type', [
 
 type PythonResultMessage = Extract<z.infer<typeof PythonProgressMessageSchema>, { type: 'result' }>;
 
-const isDev = process.env.NODE_ENV === 'development';
-
-function getPythonPaths(): { pythonPath: string; scriptPath: string | null } {
-    if (isDev) {
-        return {
-            pythonPath: 'python3',
-            scriptPath: join(app.getAppPath(), 'src', 'python', 'convert_geo.py'),
-        };
-    }
-
-    if (process.platform !== 'darwin') {
-        throw new Error(`Unsupported platform: ${process.platform}`);
-    }
-
-    return {
-        pythonPath: join(process.resourcesPath, 'python', 'convert_geo'),
-        scriptPath: null, // PyInstaller executable doesn't need script path
-    };
-}
-
 function zipDirectory(sourceDir: string, outputZipPath: string): Promise<void> {
     return new Promise((resolve, reject) => {
         const output = createWriteStream(outputZipPath);
@@ -89,6 +66,7 @@ function scaleProgress(pythonProgress: number, initial: number, end: number): nu
 }
 
 type RunPythonParams = {
+    runtime: ConversionOptions['runtime'];
     sourcePath: string;
     targetPath: string;
     sourceFormat: GeoFileFormat;
@@ -101,7 +79,7 @@ type PythonProcessResult = { outputPath: string; featuresCount: number };
 
 function runPythonProcess(params: RunPythonParams): { process: ReturnType<typeof spawn>; promise: Promise<PythonProcessResult> } {
     const { sourcePath, targetPath, sourceFormat, targetFormat, fileId, onProgress } = params;
-    const { pythonPath, scriptPath } = getPythonPaths();
+    const { pythonPath, scriptPath, logDebug } = params.runtime;
 
     const args = scriptPath ? [scriptPath, sourcePath, targetPath, sourceFormat, targetFormat] : [sourcePath, targetPath, sourceFormat, targetFormat];
 
@@ -109,7 +87,7 @@ function runPythonProcess(params: RunPythonParams): { process: ReturnType<typeof
     let errorOutput = '';
     let resultMessage: PythonResultMessage | null = null;
 
-    void logDebug('Python conversion started', { fileId, sourcePath, targetPath, sourceFormat, targetFormat, isDev, pythonPath, scriptPath: scriptPath || undefined });
+    void logDebug('Python conversion started', { fileId, sourcePath, targetPath, sourceFormat, targetFormat, pythonPath, scriptPath: scriptPath || undefined });
 
     const promise = new Promise<PythonProcessResult>((resolve, reject) => {
         pythonProcess.stdout?.on('data', (data) => {
@@ -175,7 +153,7 @@ async function processOutput(outputPath: string, featuresCount: number): Promise
 
     // Handle directory output (shapefiles) by zipping
     if (stats.isDirectory()) {
-        const zipPath = join(tmpdir(), `${randomBytes(8).toString('hex')}.zip`);
+        const zipPath = join(dirname(outputPath), `${randomBytes(8).toString('hex')}.zip`);
         await zipDirectory(outputPath, zipPath);
         const zipStats = await stat(zipPath);
         return { success: true, outputPath: zipPath, featuresCount, fileSize: zipStats.size };
@@ -191,7 +169,9 @@ async function convert(options: ConversionOptions): Promise<ConversionResult> {
     const initialProgress = options.initialProgress ?? 0;
     const expectedEndProgress = options.expectedEndProgress ?? 100;
 
+    abortSignal.throwIfAborted();
     const { process: pythonProcess, promise } = runPythonProcess({
+        runtime: options.runtime,
         sourcePath,
         targetPath,
         sourceFormat,
@@ -223,7 +203,7 @@ async function convert(options: ConversionOptions): Promise<ConversionResult> {
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown error';
         const errorMsg = `Conversion succeeded but failed to read result: ${message}`;
-        void logDebug('Failed to read conversion result', { fileId, error: message });
+        void options.runtime.logDebug('Failed to read conversion result', { fileId, error: message });
         progress.failed(errorMsg);
         return { success: false, error: errorMsg };
     }
