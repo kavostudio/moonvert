@@ -48,8 +48,18 @@ pnpm dev
 
 [T3 Code](t3.json) installs dependencies when it creates a worktree. Each checkout needs its own environment and converter binaries. If startup fails, check [environment validation](src/main/main-env.ts) and confirm install scripts ran.
 
-- **Geospatial conversions** use `python3` from PATH. On a fresh checkout, run `pnpm python:setup`, then `source .venv/bin/activate` before starting the app. Setup replaces any existing `.venv`.
-- **External tools** are prepared by `pnpm build:binaries`. Development expects FFmpeg and Pandoc under `dist/ffmpeg/darwin-arm64/` and `dist/pandoc/darwin-arm64/`. For Pandoc alone, use the [download script](scripts/download-pandoc-darwin.sh).
+- **Geospatial conversions** use `python3` from PATH. On a fresh checkout, run `pnpm python:setup`, then `source .venv/bin/activate` before starting the app. Use Python 3.12 on Apple Silicon.
+- **External tools** for development are installed with `pnpm ensure:binaries`.
+
+### Native dependencies
+
+`pnpm build` and `pnpm build:cli` reuse verified binaries offline. On a fresh checkout, sign in with `gh auth login` so the [installer](scripts/native-bundle.sh) can fetch and verify a matching bundle. Use `BUILD_TYPE=light pnpm build` to skip native tools.
+
+- **Build locally** with `pnpm build:binaries` on Apple Silicon with Xcode Command Line Tools. Use this when no matching bundle is available.
+- **Refresh an expired bundle** by running the [native workflow](.github/workflows/native-dependencies.yml) on `main` or `release/v2.0.0`.
+- **Update dependencies** by checking upstream signatures or checksums before changing [archive pins](scripts/native-sources.lock), [Python wheels](src/python/requirements.txt) or [AV1 build tools](scripts/ffmpeg-requirements.txt). Node also has an [executable pin](scripts/build-cli-darwin.sh).
+
+Run `bash scripts/check-native-binaries.sh` to test installed tools. Test VideoToolbox on a physical Mac.
 
 ### Verification
 

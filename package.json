@@ -32,8 +32,9 @@
     "compile:packageJSON": "tsx ./src/lib/electron-app/release/modules/prebuild.ts",
     "prebuild": "run-s clean:dev compile:app compile:packageJSON",
     "build": "pnpm electron-builder --publish never",
+    "ensure:binaries": "bash scripts/native-bundle.sh",
     "build:binaries": "bash scripts/build-all-binaries.sh",
-    "build:full": "run-s build:binaries prebuild build",
+    "build:full": "cross-env BUILD_TYPE=standard pnpm build",
     "postinstall": "run-s prebuild install:deps",
     "install:deps": "electron-builder install-app-deps",
     "make:release": "tsx ./src/lib/electron-app/release/modules/release.ts",
@@ -46,7 +47,7 @@
     "format": "prettier --write \"**/*.{ts,tsx,md,js,css,scss,js,jsx,json,yaml}\"",
     "python:setup": "bash scripts/setup-python.sh",
     "python:build": "bash scripts/build-python-darwin.sh",
-    "pandoc:build": "bash scripts/build-pandoc-darwin.sh"
+    "pandoc:build": "bash scripts/download-pandoc-darwin.sh"
   },
   "dependencies": {
     "@iarna/toml": "^2.2.5",

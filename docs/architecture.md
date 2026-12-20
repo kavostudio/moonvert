@@ -31,7 +31,7 @@ node dist/cli/moonvert.mjs formats
 echo '{"outputDirectory":"out","conversions":[{"fileId":"1","sourcePath":"input.json","sourceFormat":"json","targetFormat":"yaml"}]}' | node dist/cli/moonvert.mjs convert
 ```
 
-On Apple Silicon, use the official Node 22 binary and prepare the standard app binaries with `pnpm build:binaries`. Run `pnpm build:cli` to create a local helper. Move the entire `dist/standalone` folder together and run `./moonvert formats` or `./moonvert convert` inside it. The bundled Intel FFmpeg requires Rosetta. The helper is unsigned and intended for local integration testing.
+On Apple Silicon, `pnpm build:cli` retrieves [verified native dependencies](../CONTRIBUTING.md#native-dependencies) as needed and creates a local helper. Move the entire `dist/standalone` folder together and run `./moonvert formats` or `./moonvert convert` inside it. The helper bundles a verified Node runtime and native ARM64 FFmpeg. The helper is unsigned and intended for local integration testing.
 
 `pnpm test:standalone` rebuilds the helper, copies it outside the checkout and converts a batch with all five engines using only system directories on PATH.
 

@@ -86,9 +86,9 @@ Moonvert is designed with privacy as a core principle:
 
 ### Prerequisites
 
-- Node.js 18+
-- pnpm 10+
-- macOS (for building the Mac app)
+- Node.js 22 and pnpm 10.24.0
+- Apple Silicon Mac with an authenticated GitHub CLI for [verified downloads](CONTRIBUTING.md#native-dependencies) or Xcode Command Line Tools for local builds
+- Python 3.12 for geospatial development
 
 ### Environment Setup
 
@@ -126,9 +126,10 @@ pnpm install
 
 # Set up Python environment (for geospatial conversions)
 pnpm python:setup
+source .venv/bin/activate
 
-# Build binaries (FFmpeg, Pandoc, Python)
-pnpm build:binaries
+# Fetch verified native dependencies for development
+pnpm ensure:binaries
 
 # Run in development mode
 pnpm dev
@@ -137,11 +138,11 @@ pnpm dev
 ### Build for Production
 
 ```bash
-# Full build with all binaries
-pnpm build:full
-
-# Or just build the app (if binaries are already built)
+# Standard build downloads verified binaries when needed
 pnpm build
+
+# Optional light build without native tools
+BUILD_TYPE=light pnpm build
 ```
 
 ## 💡 Why Moonvert?

@@ -8,24 +8,24 @@ Moonvert uses the following open-source libraries to power its conversion capabi
 
 **Used for:** Audio and video conversion
 
-**License:** LGPL v2.1+ / GPL v2+
+**License:** GPL v2+ (built with libx264)
 
 **Website:** https://ffmpeg.org
 
-**Source Code:** https://github.com/FFmpeg/FFmpeg
+**Source Code:** [FFmpeg and codec sources](scripts/native-sources.lock) · [Build script](scripts/build-ffmpeg-darwin.sh)
 
 FFmpeg is a complete, cross-platform solution to record, convert and stream audio and video.
 
 ```
 FFmpeg is free software; you can redistribute it and/or modify
-it under the terms of the GNU Lesser General Public License as published by
-the Free Software Foundation; either version 2.1 of the License, or
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
 (at your option) any later version.
 
 FFmpeg is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-GNU Lesser General Public License for more details.
+GNU General Public License for more details.
 ```
 
 ---
