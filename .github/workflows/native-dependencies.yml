@@ -6,14 +6,14 @@ on:
         paths:
             - '.github/workflows/native-dependencies.yml'
             - 'scripts/**'
-            - 'src/python/**'
+            - 'packages/engine/python/**'
             - 'pyinstaller.spec'
     push:
         branches: [main, 'release/**']
         paths:
             - '.github/workflows/native-dependencies.yml'
             - 'scripts/**'
-            - 'src/python/**'
+            - 'packages/engine/python/**'
             - 'pyinstaller.spec'
 
 permissions:
@@ -39,7 +39,7 @@ jobs:
             - name: Archive verified executables and dependency locks
               if: github.event_name != 'pull_request'
               run: |
-                  tar -czf "$archive" scripts/native-sources.lock scripts/ffmpeg-requirements.txt src/python/requirements.txt \
+                  tar -czf "$archive" scripts/native-sources.lock scripts/ffmpeg-requirements.txt packages/engine/python/requirements.txt \
                     -C dist native.sha256 node/darwin-arm64 ffmpeg/darwin-arm64 pandoc/darwin-arm64 python/darwin
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               if: github.event_name != 'pull_request'

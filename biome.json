@@ -46,6 +46,6 @@
         }
     },
     "files": {
-        "includes": [".", "src/**/*", "!src/lib/electron-app/extensions/**/*", "!node_modules/**/*", "!dist/**/*"]
+        "includes": [".", "apps/**/*", "packages/**/*", "!apps/desktop/src/lib/electron-app/extensions/**/*", "!**/node_modules/**", "!**/.turbo/**", "!dist/**/*"]
     }
 }

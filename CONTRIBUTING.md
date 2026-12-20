@@ -46,7 +46,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-[T3 Code](t3.json) installs dependencies when it creates a worktree. Each checkout needs its own environment and converter binaries. If startup fails, check [environment validation](src/main/main-env.ts) and confirm install scripts ran.
+[T3 Code](t3.json) installs dependencies when it creates a worktree. Each checkout needs its own environment and converter binaries. If startup fails, check [environment validation](apps/desktop/src/main/main-env.ts) and confirm the workspace dependencies are installed.
 
 - **Geospatial conversions** use `python3` from PATH. On a fresh checkout, run `pnpm python:setup`, then `source .venv/bin/activate` before starting the app. Use Python 3.12 on Apple Silicon.
 - **External tools** for development are installed with `pnpm ensure:binaries`.
@@ -57,7 +57,7 @@ pnpm dev
 
 - **Build locally** with `pnpm build:binaries` on Apple Silicon with Xcode Command Line Tools. Use this when no matching bundle is available.
 - **Refresh an expired bundle** by running the [native workflow](.github/workflows/native-dependencies.yml) on `main` or `release/v2.0.0`.
-- **Update dependencies** by checking upstream signatures or checksums before changing [archive pins](scripts/native-sources.lock), [Python wheels](src/python/requirements.txt) or [AV1 build tools](scripts/ffmpeg-requirements.txt). Node also has an [executable pin](scripts/build-cli-darwin.sh).
+- **Update dependencies** by checking upstream signatures or checksums before changing [archive pins](scripts/native-sources.lock), [Python wheels](packages/engine/python/requirements.txt) or [AV1 build tools](scripts/ffmpeg-requirements.txt). Node also has an [executable pin](scripts/build-cli-darwin.sh).
 
 Run `bash scripts/check-native-binaries.sh` to test installed tools. Test VideoToolbox on a physical Mac.
 
@@ -146,7 +146,7 @@ Use [Biome](https://biomejs.dev/) for linting and [Prettier](https://prettier.io
 pnpm lint
 
 # Replace the example path with your edited files
-pnpm exec prettier --check src/main/index.ts
+pnpm exec prettier --check apps/desktop/src/main/index.ts
 ```
 
 ### Naming Conventions
@@ -178,52 +178,38 @@ Prefixes:
 
 ## Project Structure
 
-```
-moonvert/
-├── src/
-│   ├── main/           # Electron main process
-│   │   ├── converters/ # Conversion logic (bridges to FFmpeg, ImageMagick, etc.)
-│   │   └── ...
-│   ├── renderer/       # React frontend
-│   ├── preload/        # Electron preload scripts
-│   ├── shared/         # Shared types and utilities
-│   ├── python/         # Python scripts for geospatial conversion
-│   └── resources/      # App resources (icons, etc.)
-├── scripts/            # Build scripts for binaries
-├── assets/             # App icons and images
-└── docs/               # Documentation
-```
+Run commands from the repository root. pnpm links the workspaces and Turborepo runs their tasks.
 
-### Key Directories
+- `apps/desktop` — Electron main process, preload and React UI. `pnpm dev` starts it and `pnpm build` packages it.
+- `apps/cli` — Node conversion helper. `pnpm compile:cli` builds the JavaScript and `pnpm build:cli` bundles the native tools.
+- `packages/engine` — Conversion rules, converters and workers. Both TypeScript clients bundle its source.
+- `packages/engine/python` — Geospatial helper included in the verified native dependencies.
 
-- **`src/main/converters/`** — Where conversion logic lives. Each format category has its own converter.
-- **`src/main/converters/bridges/`** — Bridges to external tools (FFmpeg, Pandoc, Python/GeoPandas)
-- **`src/renderer/`** — React UI components
-- **`src/shared/types/`** — Shared TypeScript types
+Run `pnpm test:cli` for the fast CLI tests or `pnpm test` on Apple Silicon for the CLI and relocated helper tests.
 
 ## Adding New Format Support
 
 ### Adding a New Video/Audio Format
 
-1. Update format types in `src/shared/types/conversion.types.ts`
-2. Add preset in `src/main/converters/bridges/process-based/ffmpeg/ffmpeg-args.ts`
+1. Update format types in `packages/engine/src/conversion.types.ts`
+2. Add preset in `packages/engine/src/converters/bridges/process-based/ffmpeg/ffmpeg-args.ts`
 3. Register the format in the appropriate converter
 
 ### Adding a New Image Format
 
-1. Update format types in `src/shared/types/conversion.types.ts`
+1. Update format types in `packages/engine/src/conversion.types.ts`
 2. Add conversion logic in the image converter
 3. May require ImageMagick WASM updates
 
 ### Adding a New Document Format
 
-1. Update format types in `src/shared/types/conversion.types.ts`
+1. Update format types in `packages/engine/src/conversion.types.ts`
 2. Add Pandoc configuration in the document converter
 
 ### Adding a New Geospatial Format
 
-1. Update format types in `src/shared/types/conversion.types.ts`
-2. Update Python GeoPandas script in `src/python/`
+1. Update format types in `packages/engine/src/conversion.types.ts`
+2. Update Python GeoPandas script in `packages/engine/python/`
 3. Register in the geospatial converter
 
 ---

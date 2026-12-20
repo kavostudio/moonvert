@@ -3,10 +3,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
-mkdir -p "$root/.github/workflows" "$root/src/python"
+mkdir -p "$root/.github/workflows" "$root/packages/engine/python"
 cp -R scripts "$root/"
 cp pyinstaller.spec "$root/"
-cp src/python/{convert_geo.py,requirements.txt} "$root/src/python/"
+cp packages/engine/python/{convert_geo.py,requirements.txt} "$root/packages/engine/python/"
 cp .github/workflows/native-dependencies.yml "$root/.github/workflows/"
 cd "$root"
 
@@ -64,7 +64,7 @@ bash scripts/native-bundle.sh
 diff -r original dist
 
 # Changing an input must invalidate an otherwise intact cache.
-echo changed >> src/python/requirements.txt
+echo changed >> packages/engine/python/requirements.txt
 expect_failure
 grep -q "No published native build" error.log
 diff -r original dist

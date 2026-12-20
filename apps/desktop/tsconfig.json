@@ -1,0 +1,18 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "lib": ["esnext", "dom", "dom.iterable"],
+        "jsx": "react-jsx",
+        "importHelpers": true,
+        "sourceMap": true,
+        "allowJs": true,
+        "allowSyntheticDefaultImports": true,
+        "baseUrl": ".",
+        "paths": {
+            "*": ["src/*"],
+            "~/*": ["./*"]
+        }
+    },
+    "include": ["./src", "electron.vite.config.*", "electron-builder.ts", "index.d.ts"],
+    "exclude": ["node_modules"]
+}

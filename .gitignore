@@ -1,5 +1,5 @@
 # dependencies
-/node_modules
+node_modules
 /.pnp
 .pnp.js
 
@@ -27,3 +27,4 @@ yarn-error.log*
 .github/*.md
 !.github/pull_request_template.md
 *.mjs
+.turbo
