@@ -24,11 +24,15 @@
 
 The engine receives [paths, encoder selection and logging](../src/main/converters/runtime.ts) from its host. The [Electron adapter](../src/main/ipc/conversion-runtime.ts) resolves app resources. License checks, settings, dialogs and exports stay in Electron.
 
-The [development CLI](../src/cli/index.ts) runs under Node 22 using the checkout's dependencies. Build it with `pnpm compile:cli` or run `pnpm test:cli` to build and test. For FFmpeg and Pandoc it checks `dist` before PATH. Geospatial work needs the bundled helper or a Python environment with GeoPandas.
+The [development CLI](../src/cli/index.ts) runs under Node 22. Vite bundles the CLI and worker dependencies. The image worker loads its WASM file separately. Build it with `pnpm compile:cli` or run `pnpm test:cli` to build and test. For FFmpeg and Pandoc it checks `dist` before PATH. Geospatial work needs the bundled helper or a Python environment with GeoPandas.
 
 ```sh
 node dist/cli/moonvert.mjs formats
 echo '{"outputDirectory":"out","conversions":[{"fileId":"1","sourcePath":"input.json","sourceFormat":"json","targetFormat":"yaml"}]}' | node dist/cli/moonvert.mjs convert
 ```
+
+On Apple Silicon, use the official Node 22 binary and prepare the standard app binaries with `pnpm build:binaries`. Run `pnpm build:cli` to create a local helper. Move the entire `dist/standalone` folder together and run `./moonvert formats` or `./moonvert convert` inside it. The bundled Intel FFmpeg requires Rosetta. The helper is unsigned and intended for local integration testing.
+
+`pnpm test:standalone` rebuilds the helper, copies it outside the checkout and converts a batch with all five engines using only system directories on PATH.
 
 Send one batch per process with unique file IDs. Read newline-delimited JSON progress and results on stdout and diagnostics on stderr. SIGINT cancels the batch. A failed file produces a nonzero exit code while successful files remain available at their returned `tempPath`. The caller owns those outputs.

@@ -3,6 +3,7 @@ import tsconfigPaths from 'vite-tsconfig-paths';
 
 export default defineConfig({
     plugins: [tsconfigPaths({ projects: ['tsconfig.json'] })],
+    ssr: { noExternal: true },
     build: {
         ssr: true,
         target: 'node22',
