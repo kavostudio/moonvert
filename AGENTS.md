@@ -1,32 +1,34 @@
 # Working on Moonvert
 
-Moonvert 1.x is a shipping macOS file converter. Keep conversions local, preserve originals and keep the Electron app usable while extracting the engine. Keep platform code at the edges. Measure idle resource use when introducing background work.
+Moonvert converts files locally on macOS. Keep the shipping Electron app working while extracting the portable engine.
 
-## Start here
+## Where to start
 
-Inspect the working tree and the relevant callers before editing. Preserve unrelated work. Follow the user's requested scope. Public contributions need no private tracker access.
+Inspect the working tree and the callers affected by the task. Read only the relevant guides.
 
-| Task                                   | Read                                                                                                             |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Trace a conversion or locate an engine | [Architecture](docs/architecture.md)                                                                             |
-| Change code                            | [Pattern catalog](.agents/patterns/CATALOG.md) and the entries that apply                                        |
-| Compare architectural options          | [Technical advisor](.agents/roles/technical-advisor.md)                                                          |
-| Resume tracked maintainer work         | [Linear task](.agents/skills/linear-task/SKILL.md)                                                               |
-| Run or verify the app                  | [Development](docs/development.md)                                                                               |
-| Review the complete change             | [Pattern reviewer](.agents/roles/pattern-reviewer.md)                                                            |
-| Commit or prepare a PR                 | [Commit changes](.agents/skills/commit-changes/SKILL.md) or [pull request](.agents/skills/pull-request/SKILL.md) |
-| Address recurring engineering feedback | [Learn from feedback](.agents/skills/learn-from-feedback/SKILL.md)                                               |
-
-Use the roles as checklists during your own work. Keep changes independently reviewable. Extract behavior in place before moving directories.
+| Task                                            | Guide                                                          |
+| ----------------------------------------------- | -------------------------------------------------------------- |
+| Add a format or change conversion behavior      | [Conversion engine](.agents/patterns/conversion-engine.md)     |
+| Change IPC, workers, binaries or native clients | [Platform boundaries](.agents/patterns/platform-boundaries.md) |
+| Change React screens or Effector models         | [Renderer state](.agents/patterns/state-management.md)         |
+| Trace the system or evaluate a design           | [Architecture](docs/architecture.md)                           |
+| Set up, run or verify the app                   | [Contributing](CONTRIBUTING.md#development-setup)              |
 
 ## Protect existing users
 
-- Preserve Electron IPC, progress, cancellation, settings, licensing and updates during extraction. Keep the official build's license check and usage accounting at the application boundary.
-- Use synthetic inputs and a temporary export directory. Preserve duplicate-name handling. Clean up only files owned by the job.
-- Never commit user files, secrets, signing material or debug logs. Reserve signing, release and publishing commands for explicitly requested release work.
+- Preserve progress, cancellation, settings, licensing and updates during extraction.
+- Keep source files intact. Preserve duplicate-name handling and clean up only files owned by the job.
+- Measure idle CPU and memory when adding background work.
+- Keep user files, secrets, signing material and debug logs out of Git. Reserve release commands for explicit release requests.
 
-## Branches and handoff
+## Workflow
 
-Follow [CONTRIBUTING.md](CONTRIBUTING.md). Branch 2.0 work from `release/v2.0.0` and target it in PRs. Target `main` for 1.x fixes. Use descriptive lowercase names such as `refactor/extract-conversion-core`. Keep private tracker identifiers, links and planning notes out of all public Git and GitHub content.
+Use descriptive branches such as `refactor/extract-conversion-core`. Target `release/v2.0.0` for 2.0 work and `main` for 1.x fixes. Keep private tracker IDs, links and planning notes out of Git and GitHub.
 
-Run relevant checks, review the complete change and report results and gaps. Keep tracked decisions and progress in Linear. Link public PRs from the private issue when updating it. Commit, push or publish only within the requested scope.
+- [Linear task](.agents/skills/linear-task/SKILL.md) for tracked maintainer work. Public contributors need no tracker access.
+- [Commit changes](.agents/skills/commit-changes/SKILL.md) and [pull request](.agents/skills/pull-request/SKILL.md) when requested.
+- [Learn from feedback](.agents/skills/learn-from-feedback/SKILL.md) for recurring engineering mistakes.
+
+## Before finishing
+
+Review the full diff against the target, including local and untracked changes. Preserve unrelated work. Run the [relevant checks](CONTRIBUTING.md#verification) and report what passed, what failed and what remains unverified.

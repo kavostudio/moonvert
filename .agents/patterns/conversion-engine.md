@@ -1,6 +1,6 @@
 # Conversion engine
 
-Start with the [registry](../../src/main/converters/index.ts). When adding support, check the [format rules](../../src/shared/config/converter-config.ts), [display metadata](../../src/shared/config/format-metadata.ts) and actual encoder together. Advertise only pairs the engine can produce.
+The [Zod enums](../../src/shared/types/conversion.types.ts) define recognized formats. To add a conversion, check the [allowed pairs](../../src/shared/config/converter-config.ts), [registry](../../src/main/converters/index.ts), [display metadata](../../src/shared/config/format-metadata.ts) and actual encoder together.
 
 Follow a [structured conversion](../../src/main/converters/structured/structured-converter.ts) from request to bridge to result. Preserve the file ID and abort signal. Use the [base helpers](../../src/main/converters/base/base-converter.ts) for progress and temporary paths. Keep export separate so a failed job cannot overwrite an original.
 

@@ -1,3 +1,0 @@
-interface:
-    display_name: 'Pull Request'
-    short_description: 'Prepare a public PR with verification results'

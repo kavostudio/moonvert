@@ -5,8 +5,6 @@ description: Prepare focused Moonvert commits when the user asks to commit or sp
 
 # Commit changes
 
-Check the branch, status, staged and unstaged diffs, and new files. Confirm the [target branch](../../../CONTRIBUTING.md) and separate unrelated work. Preserve existing staging outside the requested scope.
+Check the branch and separate requested changes from unrelated staged or local work. Stage specific paths or hunks. Inspect the patch for private data and generated files, then run `git diff --cached --check`.
 
-Group changes by independently reversible behavior. Stage specific paths or hunks. Inspect the staged patch and run `git diff --cached --check`. Check for secrets, user files, generated binaries and private references.
-
-Use a short conventional subject such as `refactor: isolate worker path resolution`. Verify each resulting commit and remaining status. Leave pushing, tagging and releases to their own explicit requests.
+Use a [conventional subject](../../../CONTRIBUTING.md#commit-messages) per independently reversible change. Verify the commit and remaining status. Push only when requested.

@@ -37,35 +37,28 @@ By participating in this project, you agree to maintain a respectful and inclusi
 
 ## Development Setup
 
-### Prerequisites
-
-- Node.js 18+
-- pnpm 10+
-- macOS (required for building)
-
-### Setup Steps
+Use macOS, [Node 22](.nvmrc) and the [pinned pnpm version](package.json). See the [README](README.md) for build prerequisites.
 
 ```bash
-# Copy and configure environment
-cp .env.example .env
-# Edit .env - set BUILD_TYPE="light" for faster development builds
-
-# Install dependencies
-pnpm install
-
-# Set up Python environment (for geospatial conversions)
-pnpm python:setup
-
-# Build binaries (FFmpeg, Pandoc, Python) - skip if using BUILD_TYPE="light"
-pnpm build:binaries
-
-# Run in development mode
+test -f .env || cp .env.example .env
+# Configure .env before starting the app.
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-### Quick Development Build
+[T3 Code](t3.json) installs dependencies when it creates a worktree. Each checkout needs its own environment and converter binaries. If startup fails, check [environment validation](src/main/main-env.ts) and confirm install scripts ran.
 
-For faster iteration during development, set `BUILD_TYPE="light"` in your `.env` file. This skips bundling external binaries (FFmpeg, Pandoc, Python). It is for testing purposes only.
+- **Geospatial conversions** use `python3` from PATH. On a fresh checkout, run `pnpm python:setup`, then `source .venv/bin/activate` before starting the app. Setup replaces any existing `.venv`.
+- **External tools** are prepared by `pnpm build:binaries`. Development expects FFmpeg and Pandoc under `dist/ffmpeg/darwin-arm64/` and `dist/pandoc/darwin-arm64/`. For Pandoc alone, use the [download script](scripts/download-pandoc-darwin.sh).
+
+### Verification
+
+- **Documentation** — Check relative links and run Prettier on edited files with `--check`.
+- **Application code** — Run `pnpm typecheck`, `pnpm lint` and `pnpm compile:app`. Exercise the changed flow with `pnpm dev`.
+- **Conversions** — Use synthetic files in a temporary directory. Open the output, check the original and try a failure or cancellation.
+- **Packaging** — Light builds omit external binaries. After preparing them, run `BUILD_TYPE=standard pnpm build` and test the affected conversion in the packaged app.
+
+Avoid release scripts during verification. `pnpm make:release` can commit, tag and push.
 
 ## How to Contribute
 
@@ -114,11 +107,7 @@ For faster iteration during development, set `BUILD_TYPE="light"` in your `.env`
     git rebase upstream/release/v2.0.0  # use upstream/main for 1.x fixes
     ```
 
-2. **Ensure your code**:
-    - Passes linting: `pnpm lint`
-    - Passes type checking: `pnpm typecheck`
-    - Works in development mode: `pnpm dev`
-    - Builds successfully: `pnpm build`
+2. **Run the [checks for your change](#verification)** and report any gaps.
 
 3. **Write a clear PR description**:
     - Explain what changes you made and why
