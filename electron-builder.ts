@@ -140,21 +140,9 @@ export default {
             buildType === 'light'
                 ? []
                 : [
-                      {
-                          from: 'dist/ffmpeg/darwin-${arch}',
-                          to: 'ffmpeg',
-                          filter: ['ffmpeg'],
-                      },
-                      {
-                          from: 'dist/pandoc/darwin-${arch}',
-                          to: 'pandoc',
-                          filter: ['pandoc'],
-                      },
-                      {
-                          from: 'dist/python/darwin',
-                          to: 'python',
-                          filter: ['convert_geo'],
-                      },
+                      { from: 'dist/ffmpeg/darwin-${arch}/ffmpeg', to: 'ffmpeg/ffmpeg' },
+                      { from: 'dist/pandoc/darwin-${arch}/pandoc', to: 'pandoc/pandoc' },
+                      { from: 'dist/python/darwin/convert_geo', to: 'python/convert_geo' },
                   ],
     },
 } satisfies Configuration;

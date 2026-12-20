@@ -16,6 +16,7 @@ manifest() (
 
 matches() {
   local root=$1 file
+  [[ -f "$root/native.sha256" && "$(head -n 1 "$root/native.sha256")" == "$key" ]] || return 1
   for file in "${files[@]}"; do
     [[ -f "$root/$file" && ! -L "$root/$file" ]] || return 1
     [[ "$file" == */LICENSE || -x "$root/$file" ]] || return 1
@@ -26,7 +27,7 @@ matches() {
 case ${1:-ensure} in
   record) manifest dist >dist/native.sha256; exit ;;
   ensure) if matches dist; then exit; fi ;;
-  *) exit 2 ;;
+  *) echo "Usage: $0 [ensure|record]" >&2; exit 2 ;;
 esac
 
 repo=kavostudio/moonvert

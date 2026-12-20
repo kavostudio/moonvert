@@ -53,13 +53,13 @@ pnpm dev
 
 ### Native dependencies
 
-`pnpm build` and `pnpm build:cli` check the installed binaries against a local manifest. App-only changes reuse them offline. For a fresh install, sign in with `gh auth login`. The [installer](scripts/native-bundle.sh) looks up a bundle matching the native build inputs. It verifies the upstream workflow, branch and commit using GitHub attestations before extracting the archive, then checks each file before installation. `BUILD_TYPE=light pnpm build` skips native dependencies.
+`pnpm build` and `pnpm build:cli` reuse verified binaries offline. On a fresh checkout, sign in with `gh auth login` so the [installer](scripts/native-bundle.sh) can fetch and verify a matching bundle. Use `BUILD_TYPE=light pnpm build` to skip native tools.
 
-If the artifact is missing or expired, or you want to build from source, run `pnpm build:binaries` on Apple Silicon with Xcode Command Line Tools. The build verifies [archive hashes](scripts/native-sources.lock), compiles FFmpeg with static codecs, installs Node and Pandoc and packages the Python helper. Wheels are locked for [the helper](src/python/requirements.txt) and [the AV1 decoder build](scripts/ffmpeg-requirements.txt). Run `bash scripts/check-native-binaries.sh` to retest the executables.
+- **Build locally** with `pnpm build:binaries` on Apple Silicon with Xcode Command Line Tools. Use this when no matching bundle is available.
+- **Refresh an expired bundle** by running the [native workflow](.github/workflows/native-dependencies.yml) on `main` or `release/v2.0.0`.
+- **Update dependencies** by checking upstream signatures or checksums before changing [archive pins](scripts/native-sources.lock), [Python wheels](src/python/requirements.txt) or [AV1 build tools](scripts/ffmpeg-requirements.txt). Node also has an [executable pin](scripts/build-cli-darwin.sh).
 
-The [native workflow](.github/workflows/native-dependencies.yml) tests pull requests. Pushes to main and release branches that change native inputs also publish an archive. A separate job attests it without release credentials. To refresh an expired artifact, dispatch the workflow on main or release/v2.0.0. [Dependabot](.github/dependabot.yml) groups GitHub Actions updates weekly.
-
-When updating a dependency, verify the upstream checksum or signature before changing its pin. For Node, also update the executable hash in [the CLI build](scripts/build-cli-darwin.sh). Test VideoToolbox on a physical Mac.
+Run `bash scripts/check-native-binaries.sh` to test installed tools. Test VideoToolbox on a physical Mac.
 
 ### Verification
 

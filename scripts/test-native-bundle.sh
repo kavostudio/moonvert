@@ -16,7 +16,6 @@ for file in node/darwin-arm64/{node,LICENSE} ffmpeg/darwin-arm64/ffmpeg pandoc/d
   chmod +x "dist/$file"
 done
 bash scripts/native-bundle.sh record
-tar -czf fixture.tar.gz -C dist native.sha256 node ffmpeg pandoc python
 mv dist original
 
 # Simulate GitHub at the CLI boundary. No network or credentials required.
@@ -25,12 +24,14 @@ cat >gh <<'MOCK'
 set -eu
 case "$1" in
   api)
-    [[ "$2" == "repos/kavostudio/moonvert/actions/artifacts?name=native-$(head -1 original/native.sha256)" ]]
+    [[ "$2" == "repos/kavostudio/moonvert/actions/artifacts?name=native-$(head -1 original/native.sha256)" ]] || exit 0
     echo "123 abc main" ;;
-  run) cp fixture.tar.gz "${!#}/moonvert-darwin-arm64-abc.tar.gz" ;;
+  run)
+    # gh run download receives its destination as the final argument.
+    tar -czf "${!#}/moonvert-darwin-arm64-abc.tar.gz" -C "${BUNDLE:-original}" native.sha256 node ffmpeg pandoc python ;;
   attestation)
     [[ "$*" == *"--signer-workflow kavostudio/moonvert/.github/workflows/native-dependencies.yml --source-ref refs/heads/main --source-digest abc" ]]
-    [[ ! -f reject ]] ;;
+    [[ ${REJECT:-0} == 0 ]] ;;
   *) exit 1 ;;
 esac
 MOCK
@@ -43,26 +44,27 @@ expect_failure() {
   fi
 }
 
-touch reject
-expect_failure
+# A rejected download must leave both a clean and an existing checkout untouched.
+REJECT=1 expect_failure
 test ! -e dist
-rm reject
 bash scripts/native-bundle.sh
 diff -r original dist
-touch reject
-bash scripts/native-bundle.sh # Cache hit
-echo changed > dist/python/darwin/convert_geo
-expect_failure
-rm reject
-bash scripts/native-bundle.sh
-diff -r original dist
+REJECT=1 bash scripts/native-bundle.sh # Cache hit
+
+# Reject damaged downloads without replacing any installed file.
+cp -R original damaged
+echo damaged >> damaged/python/darwin/convert_geo
+echo changed > dist/node/darwin-arm64/node
+REJECT=1 expect_failure
+grep -qx changed dist/node/darwin-arm64/node
 rm dist/node/darwin-arm64/node
-echo damaged >> original/python/darwin/convert_geo
-tar -czf fixture.tar.gz -C original native.sha256 node ffmpeg pandoc python
-expect_failure
+BUNDLE=damaged expect_failure
 test ! -e dist/node/darwin-arm64/node
-cp dist/python/darwin/convert_geo original/python/darwin/convert_geo
-cp original/node/darwin-arm64/node dist/node/darwin-arm64/node
+bash scripts/native-bundle.sh
+diff -r original dist
+
+# Changing an input must invalidate an otherwise intact cache.
 echo changed >> src/python/requirements.txt
 expect_failure
+grep -q "No published native build" error.log
 diff -r original dist
