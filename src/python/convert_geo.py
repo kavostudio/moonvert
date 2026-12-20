@@ -49,10 +49,9 @@ def convert_file(input_path, output_path, source_format, target_format):
 
         emit_progress("processing", 5, f"Opening {source_format} file")
 
-        normalized_source_format = source_format.lower()
         input_path_to_read = input_path
 
-        if normalized_source_format == "kmz":
+        if source_format.lower() == "kmz":
             emit_progress("processing", 7, "Extracting KMZ container")
             temp_dir = tempfile.TemporaryDirectory()
             with zipfile.ZipFile(input_path) as kmz_file:
@@ -64,10 +63,8 @@ def convert_file(input_path, output_path, source_format, target_format):
                 if not kml_candidates:
                     raise ValueError("KMZ archive does not contain a .kml file")
                 kml_name = kml_candidates[0]
-                kmz_file.extract(kml_name, temp_dir.name)
+                input_path_to_read = kmz_file.extract(kml_name, temp_dir.name)
 
-            input_path_to_read = str(Path(temp_dir.name) / kml_name)
-            normalized_source_format = "kml"
             emit_progress("processing", 9, f"Extracted KMZ to {Path(kml_name).name}")
 
         try:
@@ -80,9 +77,9 @@ def convert_file(input_path, output_path, source_format, target_format):
 
         preferred_engine = "pyogrio"
         try:
-            gdf = gpd.read_file(input_path, engine=preferred_engine)
+            gdf = gpd.read_file(input_path_to_read, engine=preferred_engine)
         except Exception:
-            gdf = gpd.read_file(input_path, engine="fiona")
+            gdf = gpd.read_file(input_path_to_read, engine="fiona")
 
         feature_count = len(gdf)
         emit_progress("processing", 30, f"Loaded {feature_count:,} features")
