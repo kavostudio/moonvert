@@ -1,0 +1,3 @@
+interface:
+    display_name: 'Linear Task'
+    short_description: 'Resume tracked work and keep private links out of Git'

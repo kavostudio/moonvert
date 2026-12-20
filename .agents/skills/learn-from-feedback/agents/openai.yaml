@@ -1,0 +1,3 @@
+interface:
+    display_name: 'Learn From Feedback'
+    short_description: 'Propose a reusable fix for recurring mistakes'

@@ -92,10 +92,15 @@ For faster iteration during development, set `BUILD_TYPE="light"` in your `.env`
 
 1. **Check existing issues** to see if someone is already working on it
 2. **Open an issue first** for significant changes to discuss the approach
-3. **Create a feature branch** from `main`:
+3. **Choose the PR base**. Use `release/v2.0.0` for 2.0 work and `main` for 1.x fixes. Start a descriptive branch from that base. Keep private tracker identifiers and links out of public branches, commits and PRs.
+
+    For example, with the upstream remote configured:
+
     ```bash
-    git checkout -b feature/your-feature-name
+    git fetch upstream
+    git switch -c feat/format-picker upstream/release/v2.0.0 --no-track
     ```
+
 4. **Make your changes** following our coding standards
 5. **Test thoroughly** before submitting
 6. **Submit a pull request**
@@ -106,7 +111,7 @@ For faster iteration during development, set `BUILD_TYPE="light"` in your `.env`
 
     ```bash
     git fetch upstream
-    git rebase upstream/main
+    git rebase upstream/release/v2.0.0  # use upstream/main for 1.x fixes
     ```
 
 2. **Ensure your code**:
@@ -135,14 +140,14 @@ For faster iteration during development, set `BUILD_TYPE="light"` in your `.env`
 
 ### Formatting & Linting
 
-We use [Biome](https://biomejs.dev/) for linting and formatting:
+Use [Biome](https://biomejs.dev/) for linting and [Prettier](https://prettier.io/) for formatting. Check only the files you changed when formatting.
 
 ```bash
 # Check for issues
 pnpm lint
 
-# Auto-fix issues
-pnpm lint:fix
+# Replace the example path with your edited files
+pnpm exec prettier --check src/main/index.ts
 ```
 
 ### Naming Conventions

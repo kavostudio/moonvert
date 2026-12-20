@@ -1,0 +1,3 @@
+interface:
+    display_name: 'Commit Changes'
+    short_description: 'Review and commit focused Moonvert changes'

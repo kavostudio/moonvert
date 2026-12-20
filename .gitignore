@@ -25,4 +25,5 @@ yarn-error.log*
 
 /.venv
 .github/*.md
+!.github/pull_request_template.md
 *.mjs
