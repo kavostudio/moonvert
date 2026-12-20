@@ -36,16 +36,17 @@ const convert: ConverterFunction<StructuredConversionRequest> = async (request, 
         return { fileId, success: false, error: errorMsg };
     }
 
+    const suggestedFileName = generateSuggestedFileName(sourcePath, targetFormat);
     progress.complete({
         tempPath: result.outputPath,
-        suggestedFileName: outputPath,
+        suggestedFileName,
         fileSize: result.fileSize,
     });
 
     return {
         fileId,
         success: true,
-        suggestedFileName: outputPath,
+        suggestedFileName,
         fileSize: result.fileSize,
         tempPath: result.outputPath,
     };

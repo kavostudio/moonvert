@@ -36,11 +36,14 @@ test('a failed file leaves the successful output and original intact', async (t)
     const job = { fileId: 'valid', sourcePath, sourceFormat: 'json', targetFormat: 'yaml' };
     const { status, events } = cli(JSON.stringify({ outputDirectory, conversions: [job, { ...job, fileId: 'missing', sourcePath: join(outputDirectory, 'missing.json') }] }));
     assert.equal(status, 1);
+    const exportedName = z.literal('input file.yaml');
+    const completed = z.object({ current: z.object({ status: z.literal('completed'), suggestedFileName: exportedName }) });
+    assert.ok(events.some((event) => completed.safeParse(event).success));
     const result = z
         .object({
             type: z.literal('result'),
             results: z.tuple([
-                z.object({ fileId: z.literal('valid'), success: z.literal(true), tempPath: z.string() }),
+                z.object({ fileId: z.literal('valid'), success: z.literal(true), tempPath: z.string(), suggestedFileName: exportedName }),
                 z.object({ fileId: z.literal('missing'), success: z.literal(false) }),
             ]),
         })
