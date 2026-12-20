@@ -71,7 +71,8 @@ async function convert(options: ConversionOptions): Promise<ConversionResult> {
     const { sourcePath, targetPath, sourceFormat, targetFormat, onProgress, fileId, abortSignal } = options;
     const progress = createProgressReporter(onProgress, fileId);
 
-    const { pandocPath, logDebug } = options.runtime;
+    const { resolveEngine, logDebug } = options.runtime;
+    const pandocPath = await resolveEngine('pandoc', abortSignal, (message) => progress.processing(5, message));
     void logDebug('Pandoc conversion starting', { fileId, sourcePath, targetPath, sourceFormat, targetFormat });
 
     progress.processing(10, 'Starting Pandoc conversion...');

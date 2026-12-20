@@ -61,6 +61,18 @@ pnpm dev
 
 Run `bash scripts/check-native-binaries.sh` to test installed tools. Test VideoToolbox on a physical Mac.
 
+### Modular builds
+
+On Apple Silicon, use `BUILD_TYPE=modular pnpm build:cli` for `dist/standalone-modular` or `BUILD_TYPE=modular pnpm build` for `dist/modular`. Both keep FFmpeg and omit Pandoc and the geospatial helper. Building still requires the full native bundle to pin the optional executables.
+
+In modular builds, Electron asks before downloading a missing engine. The CLI requires `moonvert convert --download-engines < batch.json`. Both reuse verified copies offline. Run `pnpm test:standalone` to test both layouts with a temporary home directory.
+
+#### Publishing optional engines
+
+Run [Publish optional engines](.github/workflows/publish-engines.yml) manually on `main` or `release/v2.0.0` after the native build. The workflow must exist on the default branch. It uses the GitHub Actions token to publish both archives as a prerelease. No engine signing key is needed.
+
+Build the modular app from the same native bundle. Before shipping, check that the tag in `dist/engines.json` (desktop) or `dist/standalone-modular/engines.json` (CLI) has both GitHub assets. Identical builds reuse the same tag. Keep older prereleases available for existing installs.
+
 ### Verification
 
 - **Documentation** — Check relative links and run Prettier on edited files with `--check`.

@@ -38,3 +38,13 @@ On Apple Silicon, `pnpm build:cli` retrieves [verified native dependencies](../C
 `pnpm test:standalone` rebuilds the helper, copies it outside the checkout and converts a batch with all five engines using only system directories on PATH.
 
 Send one batch per process with unique file IDs. Read newline-delimited JSON progress and results on stdout and diagnostics on stderr. SIGINT cancels the batch. A failed file produces a nonzero exit code while successful files remain available at their returned `tempPath`. The caller owns those outputs.
+
+## Optional executables
+
+The [runtime resolver](../packages/engine/src/converters/runtime.ts) checks Pandoc and the geospatial helper only when a conversion needs them. Development hosts can supply system commands. Standard builds use bundled binaries. [Modular builds](../CONTRIBUTING.md#modular-builds) ship pinned hashes and sizes in `engines.json` and look under `~/Library/Application Support/Moonvert/engines` for `pandoc/<sha256>/pandoc` and `geospatial/<sha256>/convert_geo`.
+
+The [packaging script](../scripts/package-engines.cjs) uses the native bundle’s Node runtime to generate identical gzip streams during publishing and app builds. It checks executable hashes against `native.sha256` and derives the GitHub prerelease tag from the hashes and sizes of both binaries and archives. The app ships these pins in `engines.json`. Desktop code signing covers that file. The standalone CLI relies on the integrity of its installation.
+
+After consent, the installer requests the pinned GitHub asset and allows one redirect to GitHub’s release asset host. It checks sizes and SHA-256 hashes of both the download and decompressed file before making it executable.
+
+The first request for each installed engine in a batch checks the executable against the shipped digest. Files that need a missing or invalid engine fail individually. Packaged clients never search PATH for a replacement.

@@ -67,6 +67,7 @@ function scaleProgress(pythonProgress: number, initial: number, end: number): nu
 
 type RunPythonParams = {
     runtime: ConversionOptions['runtime'];
+    pythonPath: string;
     sourcePath: string;
     targetPath: string;
     sourceFormat: GeoFileFormat;
@@ -79,7 +80,8 @@ type PythonProcessResult = { outputPath: string; featuresCount: number };
 
 function runPythonProcess(params: RunPythonParams): { process: ReturnType<typeof spawn>; promise: Promise<PythonProcessResult> } {
     const { sourcePath, targetPath, sourceFormat, targetFormat, fileId, onProgress } = params;
-    const { pythonPath, scriptPath, logDebug } = params.runtime;
+    const { pythonPath } = params;
+    const { scriptPath, logDebug } = params.runtime;
 
     const args = scriptPath ? [scriptPath, sourcePath, targetPath, sourceFormat, targetFormat] : [sourcePath, targetPath, sourceFormat, targetFormat];
 
@@ -169,9 +171,11 @@ async function convert(options: ConversionOptions): Promise<ConversionResult> {
     const initialProgress = options.initialProgress ?? 0;
     const expectedEndProgress = options.expectedEndProgress ?? 100;
 
+    const pythonPath = await options.runtime.resolveEngine('geospatial', abortSignal, (message) => progress.processing(10, message));
     abortSignal.throwIfAborted();
     const { process: pythonProcess, promise } = runPythonProcess({
         runtime: options.runtime,
+        pythonPath,
         sourcePath,
         targetPath,
         sourceFormat,

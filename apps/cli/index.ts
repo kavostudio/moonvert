@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { z } from 'zod';
 import { ConversionManager } from '@moonvert/engine/manager';
-import type { ConversionRuntime } from '@moonvert/engine/runtime';
+import { createEngineResolver, installedEngineResolver, type ConversionRuntime } from '@moonvert/engine/runtime';
 import { AllowedConversionOptions } from '@moonvert/engine/formats';
 import {
     AudioFileFormatZod,
@@ -41,21 +42,30 @@ const batch = z.object({
 });
 
 const dist = resolve(import.meta.dirname, '..');
-function executable(name: string) {
-    const path = join(dist, name, `${process.platform}-${process.arch}`, name);
-    return existsSync(path) ? path : name;
-}
-
 function runtime(outputDirectory: string): ConversionRuntime {
+    const platform = `${process.platform}-${process.arch}`;
+    const ffmpeg = join(dist, 'ffmpeg', platform, 'ffmpeg');
+    const pandoc = join(dist, 'pandoc', platform, 'pandoc');
     const helper = join(dist, 'python', process.platform, 'convert_geo');
-    const bundled = existsSync(helper);
+    const manifest = join(dist, 'engines.json');
+    const development = !existsSync(join(dist, 'bin/node'));
+    const modular = !development && existsSync(manifest);
+    const useScript = development && !existsSync(helper);
     return {
         outputDirectory: resolve(outputDirectory),
         workerDirectory: join(import.meta.dirname, 'workers'),
-        ffmpegPath: executable('ffmpeg'),
-        pandocPath: executable('pandoc'),
-        pythonPath: bundled ? helper : 'python3',
-        scriptPath: bundled ? null : resolve(dist, '../packages/engine/python/convert_geo.py'),
+        ffmpegPath: development && !existsSync(ffmpeg) ? 'ffmpeg' : ffmpeg,
+        resolveEngine: modular
+            ? installedEngineResolver({
+                  manifest,
+                  directory: join(homedir(), 'Library/Application Support/Moonvert/engines'),
+                  consent: process.argv[3] === '--download-engines' ? async () => true : undefined,
+              })
+            : createEngineResolver({
+                  pandoc: development && !existsSync(pandoc) ? { kind: 'system', command: 'pandoc' } : { kind: 'bundled', path: pandoc },
+                  geospatial: useScript ? { kind: 'system', command: 'python3' } : { kind: 'bundled', path: helper },
+              }),
+        scriptPath: useScript ? resolve(dist, '../packages/engine/python/convert_geo.py') : null,
         videoEncoder: process.platform === 'darwin' ? 'videotoolbox' : 'software',
         logDebug: (message) => console.error(message),
     };
@@ -111,6 +121,6 @@ if (process.argv[2] === 'formats') {
         process.exitCode = 1;
     }
 } else {
-    console.error('Usage: moonvert formats | convert < batch.json');
+    console.error('Usage: moonvert formats | convert [--download-engines] < batch.json');
     process.exitCode = 1;
 }
