@@ -1,6 +1,6 @@
 import { type BrowserWindow, ipcMain } from 'electron';
 import type { BatchConversionProgress } from '@moonvert/engine/types';
-import { manageEngines } from '@moonvert/engine/runtime';
+import { EngineError, manageEngines } from '@moonvert/engine/runtime';
 import { engineStorage, electronConversionRuntime } from './conversion-runtime';
 import { type IPCRequest, type IPCResponse, IPCChannels, IPCEvents } from 'shared/ipc/ipc-config';
 import { conversionManager } from '@moonvert/engine/manager';
@@ -14,10 +14,31 @@ function sendBatchProgress(window: BrowserWindow | undefined, progress: BatchCon
 }
 
 export function registerConversionHandlers(window?: BrowserWindow): void {
-    ipcMain.handle(IPCChannels.engines.manage, async (_, request: IPCRequest<'engines:manage'>): Promise<IPCResponse<'engines:manage'>> => {
+    let active: AbortController | undefined;
+    ipcMain.handle(IPCChannels.engines.cancel, () => active?.abort());
+    ipcMain.handle(IPCChannels.engines.manage, async ({ sender }, request: IPCRequest<'engines:manage'>): Promise<IPCResponse<'engines:manage'>> => {
         const storage = engineStorage();
-        if (!storage) return null;
-        return manageEngines(storage, 'desktop', request, new AbortController().signal);
+        if (!storage) return { engines: null };
+        if (active) return { error: 'An engine operation is already in progress.' };
+        active = new AbortController();
+        const { signal } = active;
+        try {
+            const engines = await manageEngines(storage, 'desktop', request, signal, (percent) => {
+                if (!sender.isDestroyed()) sender.send(IPCEvents.engines.progress, percent);
+            });
+            return { engines };
+        } catch (error) {
+            if (signal.aborted) return { error: 'Download canceled.' };
+            if (error instanceof EngineError) return { error: error.message };
+            if (error instanceof Error && 'code' in error) {
+                if (error.code === 'ENOSPC') return { error: 'Free up disk space and try again.' };
+                if (error.code === 'Z_DATA_ERROR' || error.code === 'Z_BUF_ERROR') return { error: 'The downloaded archive is damaged. Retry the download.' };
+            }
+            if (error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError')) return { error: 'Download failed. Check your connection and try again.' };
+            return { error: 'Could not access engine files. Check folder permissions and try again.' };
+        } finally {
+            active = undefined;
+        }
     });
 
     ipcMain.handle(IPCChannels.conversion.convertBatch, async (_, request: IPCRequest<'conversion:convert-batch'>): Promise<IPCResponse<'conversion:convert-batch'>> => {
