@@ -33,7 +33,12 @@ export default {
     productName: displayName,
     beforePack() {
         if (buildType !== 'light') execFileSync('bash', ['../../scripts/native-bundle.sh'], { stdio: 'inherit' });
-        if (buildType === 'modular') execFileSync('dist/node/darwin-arm64/node', ['scripts/package-engines.cjs', 'dist/engines.json'], { cwd: '../..', stdio: 'inherit' });
+        if (buildType === 'modular') {
+            const node = 'dist/node/darwin-arm64/node';
+            const options = { cwd: '../..', stdio: 'inherit' } as const;
+            execFileSync(node, ['scripts/package-engines.cjs', 'dist/engines.json'], options);
+            if (process.env.npm_lifecycle_event === 'release:app') execFileSync(node, ['scripts/verify-engine-release.cjs', 'dist/engines.json'], options);
+        }
     },
     copyright: `Copyright © ${currentYear} — ${_author.name}`,
 

@@ -157,3 +157,33 @@ test('only successful replacement retires older, unshared versions', async (t) =
     await assert.rejects(manage(remove), /Invalid engine directory/);
     assert.equal(await readFile(join(shared, 'pandoc'), 'utf8'), 'shared');
 });
+
+test('publishing reuses matching releases and only treats HTTP 404 as absent', async (t) => {
+    const { cwd, storage } = await fixture(t);
+    const manifest = await readFile(storage.manifest, 'utf8');
+    assert.equal(await readFile(join(cwd, 'dist/distribution/engines.json'), 'utf8'), manifest);
+    const mock = join(cwd, 'github.cjs');
+    await writeFile(
+        mock,
+        `
+        const { tag, engines } = ${manifest};
+        const assets = Object.entries(engines).map(([name, pin]) => ({
+            name: name + '-darwin-arm64.gz', state: 'uploaded', size: pin.downloadSize, digest: 'sha256:' + pin.archiveDigest
+        }));
+        if (process.env.MISMATCH) assets[1].digest = 'wrong';
+        global.fetch = async () => Response.json({ tag_name: tag, assets }, { status: Number(process.env.STATUS) });
+    `,
+    );
+    const verify = (status: number, { publishing = false, mismatch = false } = {}) =>
+        execFileSync(process.execPath, ['--require', mock, resolve('../../scripts/verify-engine-release.cjs'), storage.manifest, ...(publishing ? ['--allow-missing'] : [])], {
+            cwd,
+            encoding: 'utf8',
+            stdio: 'pipe',
+            env: { STATUS: String(status), MISMATCH: mismatch ? 'yes' : '' },
+        });
+    assert.match(verify(200, { publishing: true }), /Verified/);
+    assert.equal(verify(404, { publishing: true }).trim(), 'missing');
+    assert.throws(() => verify(404), /HTTP 404/);
+    assert.throws(() => verify(403, { publishing: true }), /HTTP 403/);
+    assert.throws(() => verify(200, { publishing: true, mismatch: true }), /mismatched geospatial/);
+});

@@ -24,7 +24,13 @@ jobs:
                   GH_TOKEN: ${{ github.token }}
               run: |
                   ENGINE_TAG=$(dist/node/darwin-arm64/node scripts/package-engines.cjs)
+                  status=$(dist/node/darwin-arm64/node scripts/verify-engine-release.cjs dist/distribution/engines.json --allow-missing)
+                  if [[ "$status" != missing ]]; then
+                    echo "$status"
+                    exit 0
+                  fi
                   gh release create "$ENGINE_TAG" dist/distribution/*.gz \
                     --target "$GITHUB_SHA" --prerelease \
                     --title "Optional engines for Apple Silicon ($ENGINE_TAG)" \
                     --notes "Pandoc and geospatial conversion engines for Moonvert. These files are downloaded by the app."
+                  dist/node/darwin-arm64/node scripts/verify-engine-release.cjs dist/distribution/engines.json
