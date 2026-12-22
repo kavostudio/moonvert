@@ -1,3 +1,4 @@
+import type { EngineAction, EngineInfo } from '@moonvert/engine/runtime';
 import type { BatchConversionProgress, BatchConversionRequest, ConversionRequest, ConversionResult } from '@moonvert/engine/types';
 import type { LicenseState, ActivateLicenseRequest, ActivateLicenseResult, CanConvertResult } from '../types/license.types';
 
@@ -91,6 +92,7 @@ export type OpenDebugLogResult = {
 };
 
 export type IPCChannelMap = {
+    'engines:manage': { request: EngineAction; response: EngineInfo[] | null };
     'file:select-files': {
         request: void;
         response: fileSelectionResult;
@@ -186,6 +188,7 @@ export type IPCResponse<T extends IPCChannel> = IPCChannelMap[T]['response'];
 export type IPCEventData<T extends IPCEvent> = IPCEventMap[T];
 
 export const IPCChannels = {
+    engines: { manage: 'engines:manage' },
     files: {
         selectFiles: 'file:select-files',
         saveDroppedFile: 'file:save-dropped-file',

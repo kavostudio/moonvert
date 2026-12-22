@@ -1,4 +1,5 @@
-import { contextBridge } from 'electron';
+import { IPCChannels, type IPCRequest, type IPCResponse } from 'shared/ipc/ipc-config';
+import { contextBridge, ipcRenderer } from 'electron';
 import { conversionAPI } from './conversion';
 import type { ConversionAPI } from './conversion';
 import { fileAPI } from './file';
@@ -17,6 +18,7 @@ declare global {
 const API = {
     username: process.env.USER,
     conversion: conversionAPI,
+    engines: (request: IPCRequest<'engines:manage'>): Promise<IPCResponse<'engines:manage'>> => ipcRenderer.invoke(IPCChannels.engines.manage, request),
     file: fileAPI,
     license: licenseAPI,
     theme: themeAPI,

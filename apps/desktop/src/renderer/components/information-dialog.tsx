@@ -1,6 +1,8 @@
 import { useUnit } from 'effector-react';
 import { useEffect, useState } from 'react';
-import { Copy, Globe, Headset, Scale, Settings } from 'lucide-react';
+import { Tabs } from 'radix-ui';
+import { $$engines } from 'renderer/entities/engines/model';
+import { Blocks, SlidersHorizontal, Copy, Globe, Headset, Scale, Settings } from 'lucide-react';
 import logoPng from 'renderer/assets/logo.png';
 import { Badge } from 'renderer/components/ui/badge';
 import { Button } from 'renderer/components/ui/button';
@@ -10,7 +12,7 @@ import { cn } from 'renderer/lib/utils';
 import { config } from 'shared/config/app-config';
 import { TRIAL_CONVERSION_LIMIT, type LicenseState } from 'shared/types/license.types';
 import { GithubIcon } from './icons/icons';
-import { Logo } from './logo';
+import { EnginesPanel } from './engines-panel';
 
 const infoLinks = [
     {
@@ -69,7 +71,7 @@ function LicenseSection({ licenseState, licenseKey }: LicenseSectionProps) {
                 {licenseKey && (
                     <div className="flex items-center gap-2.5">
                         <div className="bg-muted-softer/30 flex items-center gap-2 rounded-md px-3 py-2">
-                            <code className="text-popover font-mono text-sm">{licenseKey}</code>
+                            <code className="text-popover font-mono text-sm break-all">{licenseKey}</code>
                             <Button variant="icon-ghost" size="icon" className="size-6 shrink-0" onClick={handleCopyKey}>
                                 <Copy className="size-3.5" />
                             </Button>
@@ -104,7 +106,7 @@ function LicenseSection({ licenseState, licenseKey }: LicenseSectionProps) {
                 {licenseKey && (
                     <div className="flex items-center gap-2.5">
                         <div className="bg-muted/20 flex items-center gap-2.5 rounded-md px-3 py-2">
-                            <code className="text-muted font-mono text-sm line-through">{licenseKey}</code>
+                            <code className="text-muted font-mono text-sm break-all line-through">{licenseKey}</code>
                             <Button variant="icon-ghost" size="icon" className="size-6 shrink-0" onClick={handleCopyKey}>
                                 <Copy className="size-3.5" />
                             </Button>
@@ -120,7 +122,6 @@ function LicenseSection({ licenseState, licenseKey }: LicenseSectionProps) {
                     }}
                     rel="noopener noreferrer"
                     target="_blank"
-                    tabIndex={-1}
                 >
                     Contact support for more information
                 </a>
@@ -137,6 +138,7 @@ type InformationDialogProps = {
 
 export function InformationDialog({ className }: InformationDialogProps) {
     const licenseState = useUnit($$license.$licenseState);
+    const request = useUnit($$engines.requested);
     const [open, setOpen] = useState(false);
 
     useEffect(() => {
@@ -150,84 +152,104 @@ export function InformationDialog({ className }: InformationDialogProps) {
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-                <Button aria-label="Open information" className={cn('', className)} size="icon" variant="icon">
+                <Button aria-label="Open settings" className={cn('', className)} size="icon" variant="icon">
                     <Settings className="size-5 stroke-[1.8px]" />
                 </Button>
             </DialogTrigger>
-            <DialogContent className="h-full max-h-[374px] w-full justify-between gap-0 p-0" showCloseButton={true}>
-                <div className="flex h-full w-full flex-col gap-5 p-5">
-                    <div className="flex items-center gap-4">
-                        <div className="flex h-full w-auto items-center justify-center rounded-2xl">
-                            <img alt="Moonvert" className="size-12.5 object-contain" src={logoPng} />
-                        </div>
-                        <div className="flex flex-col justify-center gap-1">
-                            <DialogTitle className="text-popover">
-                                <Logo className="fill-popover-foreground" />
-                            </DialogTitle>
-                            <DialogDescription className="text-decorative text-base leading-none">
-                                Version: {config.version.codename} {config.version.number}
-                            </DialogDescription>
-                        </div>
-                    </div>
-                    <div className="flex flex-1 flex-col items-start justify-between">
-                        <LicenseSection licenseState={licenseState} licenseKey={licenseKey} />
-
-                        <div className="flex flex-col gap-2">
-                            <Button
-                                onClick={async () => {
-                                    await window.App.window.openDebugLog();
-                                }}
-                                type="button"
-                                variant={'terciary'}
-                                className="w-fit"
-                            >
-                                Open debug log
-                            </Button>
-                            <p className="text-muted text-sm">If something goes wrong, this report helps us understand the issue</p>
-                        </div>
-                    </div>
-                </div>
-                <DialogFooter className="gap-2.5">
-                    <div className="flex w-full items-center justify-start gap-8">
-                        {infoLinks.map((link) => {
-                            const Icon = link.icon;
-                            const isDisabled = !link.href;
-
-                            return (
-                                <a
-                                    className={cn('text-popover hover:text-primary flex items-center gap-1 text-sm transition')}
-                                    href={link.href}
-                                    key={link.key}
-                                    onClick={(event) => {
-                                        if (isDisabled) return;
-                                        event.preventDefault();
-                                        openExternalLink(link.href);
-                                    }}
-                                    rel="noopener noreferrer"
-                                    target="_blank"
-                                    tabIndex={-1}
+            <DialogContent className="text-popover h-[354px] max-h-[calc(100%-2rem)] overflow-hidden p-0 sm:max-w-[620px]">
+                <DialogDescription className="sr-only">Manage your license and conversion engines.</DialogDescription>
+                <Tabs.Root
+                    defaultValue="general"
+                    orientation="vertical"
+                    className="flex h-full min-h-0"
+                    onValueChange={(tab) => {
+                        if (tab === 'engines') request({ action: 'list' });
+                    }}
+                >
+                    <div className="border-border-muted flex w-[164px] shrink-0 flex-col border-r bg-black/[0.035] px-3 py-5 dark:bg-black/15">
+                        <DialogTitle className="px-3 text-xl font-medium">Settings</DialogTitle>
+                        <Tabs.List aria-label="Settings" className="mt-5 flex flex-col gap-1">
+                            {(
+                                [
+                                    { value: 'general', label: 'General', icon: SlidersHorizontal },
+                                    { value: 'engines', label: 'Engines', icon: Blocks },
+                                ] as const
+                            ).map(({ value, label, icon: Icon }) => (
+                                <Tabs.Trigger
+                                    key={value}
+                                    value={value}
+                                    className="no-drag data-[state=active]:bg-terciary data-[state=active]:text-primary hover:bg-muted/10 focus-visible:outline-primary flex items-center gap-2.5 rounded-lg px-3 py-2 text-base"
                                 >
-                                    <Icon className="size-3" />
-                                    {link.label}
-                                </a>
-                            );
-                        })}
+                                    <Icon className="size-4" />
+                                    {label}
+                                </Tabs.Trigger>
+                            ))}
+                        </Tabs.List>
+                        <div className="mt-auto flex items-center gap-2 px-2">
+                            <img alt="" className="size-8" src={logoPng} />
+                            <div>
+                                <p className="text-sm font-medium">Moonvert</p>
+                                <p className="text-muted text-xs">
+                                    {config.version.codename} {config.version.number}
+                                </p>
+                            </div>
+                        </div>
                     </div>
+                    <Tabs.Content value="engines" className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-5 outline-none data-[state=inactive]:hidden">
+                        <EnginesPanel />
+                    </Tabs.Content>
+                    <Tabs.Content value="general" className="flex min-w-0 flex-1 flex-col overflow-y-auto outline-none data-[state=inactive]:hidden">
+                        <div className="flex flex-1 flex-col gap-5 px-6 py-5">
+                            <h2 className="text-xl font-medium">General</h2>
+                            <LicenseSection licenseState={licenseState} licenseKey={licenseKey} />
+                            <div className="mt-auto flex flex-col gap-2">
+                                <Button onClick={() => window.App.window.openDebugLog()} tabIndex={0} variant="terciary" className="w-fit">
+                                    Open debug log
+                                </Button>
+                                <p className="text-muted text-sm">Share the debug log with support to help diagnose issues.</p>
+                            </div>
+                        </div>
+                        <DialogFooter className="gap-2.5 px-6 py-4">
+                            <div className="flex w-full items-center justify-between gap-2">
+                                {infoLinks.map((link) => {
+                                    const Icon = link.icon;
+                                    const isDisabled = !link.href;
 
-                    <a
-                        href={config.links.kavoStudio}
-                        rel="noopener noreferrer"
-                        target="_blank"
-                        onClick={(event) => {
-                            event.preventDefault();
-                            openExternalLink(config.links.kavoStudio);
-                        }}
-                        tabIndex={-1}
-                        className={cn('text-decorative hover:text-primary text-sm font-medium transition')}
-                    >
-                        <p>Powered by Kavo Studio</p>
-                    </a>
-                </DialogFooter>
+                                    return (
+                                        <a
+                                            className={cn('text-popover hover:text-primary flex items-center gap-1 text-sm transition')}
+                                            href={link.href}
+                                            key={link.key}
+                                            onClick={(event) => {
+                                                if (isDisabled) return;
+                                                event.preventDefault();
+                                                openExternalLink(link.href);
+                                            }}
+                                            rel="noopener noreferrer"
+                                            target="_blank"
+                                        >
+                                            <Icon className="size-3" />
+                                            {link.label}
+                                        </a>
+                                    );
+                                })}
+                            </div>
+
+                            <a
+                                href={config.links.kavoStudio}
+                                rel="noopener noreferrer"
+                                target="_blank"
+                                onClick={(event) => {
+                                    event.preventDefault();
+                                    openExternalLink(config.links.kavoStudio);
+                                }}
+                                className={cn('text-decorative hover:text-primary text-sm font-medium transition')}
+                            >
+                                <p>Powered by Kavo Studio</p>
+                            </a>
+                        </DialogFooter>
+                    </Tabs.Content>
+                </Tabs.Root>
             </DialogContent>
         </Dialog>
     );

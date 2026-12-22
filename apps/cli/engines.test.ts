@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
-import { installedEngineResolver } from '@moonvert/engine/runtime';
+import { installedEngineResolver, manageEngines, runEngine, type EngineAction } from '@moonvert/engine/runtime';
 
 test('a modular build installs only approved, verified engines and works offline', async (t) => {
     const cwd = await mkdtemp(join(tmpdir(), 'moonvert engines '));
@@ -80,4 +80,33 @@ test('a modular build installs only approved, verified engines and works offline
     assert.equal((await stat(path)).mode & 0o777, 0o700);
     assert.equal(await declined('pandoc', new AbortController().signal), path);
     assert.equal(fetchMock.mock.callCount(), 9);
+
+    const manage = (request: EngineAction) => manageEngines({ manifest, directory }, 'desktop', request, signal);
+    const remove = { action: 'remove', engine: 'pandoc' } as const;
+    assert.equal((await manage(remove))[0].installedSize, null);
+    const [installed] = await manage({ action: 'install', engine: 'pandoc' });
+    assert.equal(installed.installedSize, bytes.length);
+    assert.equal(installed.downloadSize, gzip.length);
+
+    const previous = join(directory, 'pandoc', 'a'.repeat(64));
+    await mkdir(join(previous, '.desktop'), { recursive: true });
+    await writeFile(join(previous, 'pandoc'), 'old');
+    const shared = join(directory, 'pandoc', 'b'.repeat(64));
+    for (const client of ['.desktop', '.cli']) await mkdir(join(shared, client), { recursive: true });
+    await writeFile(join(shared, 'pandoc'), 'shared');
+    const runtime = { engineClient: 'desktop', logDebug: (message: string) => assert.fail(message) } as const;
+    await runEngine(runtime, path, async (executable) => {
+        await assert.rejects(manage(remove), /in use/);
+        assert.deepEqual(await readFile(executable), bytes);
+        return { success: false };
+    });
+    assert.equal((await manage({ action: 'list' }))[0].storedSize, bytes.length + 9);
+    await runEngine(runtime, path, async () => ({ success: true }));
+    await assert.rejects(stat(previous), { code: 'ENOENT' });
+    assert.equal((await manage(remove))[0].storedSize, 6);
+    assert.equal(await readFile(join(shared, 'pandoc'), 'utf8'), 'shared');
+
+    await symlink(shared, folder);
+    await assert.rejects(manage(remove), /Invalid engine directory/);
+    assert.equal(await readFile(join(shared, 'pandoc'), 'utf8'), 'shared');
 });

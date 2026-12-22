@@ -2,9 +2,13 @@ import { constants } from 'node:fs';
 import { access } from 'node:fs/promises';
 import { type Engine, type InstalledEngines, resolveInstalledEngine } from './installed-engine';
 
+import { useInstalledEngine, type EngineClient } from './engine-management';
+export { engineAction, manageEngines, type EngineInfo, type EngineAction } from './engine-management';
+
 type EngineSource = { kind: 'system'; command: string } | { kind: 'bundled'; path: string } | ({ kind: 'installed' } & InstalledEngines);
 
 export type ConversionRuntime = {
+    engineClient?: EngineClient;
     outputDirectory: string;
     workerDirectory: string;
     ffmpegPath: string;
@@ -38,4 +42,8 @@ export function createEngineResolver(sources: Record<Engine, EngineSource>): Con
         batch[engine] ??= resolveExecutable(engine, sources[engine], signal, report);
         return batch[engine];
     };
+}
+
+export function runEngine<T extends { success: boolean }>(runtime: Pick<ConversionRuntime, 'engineClient' | 'logDebug'>, path: string, run: (executable: string) => Promise<T>) {
+    return runtime.engineClient ? useInstalledEngine(path, runtime.engineClient, run, runtime.logDebug) : run(path);
 }

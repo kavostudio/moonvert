@@ -67,6 +67,8 @@ On Apple Silicon, use `BUILD_TYPE=modular pnpm build:cli` for `dist/standalone-m
 
 In modular builds, Electron asks before downloading a missing engine. The CLI requires `moonvert convert --download-engines < batch.json`. Both reuse verified copies offline. Run `pnpm test:standalone` to test both layouts with a temporary home directory.
 
+Manage downloads in **Settings → Engines** or use `moonvert engines list`, `moonvert engines install pandoc` and `moonvert engines remove pandoc`. Use `geospatial` for the map converter. Both clients share the same files, so removing an engine affects both.
+
 #### Publishing optional engines
 
 Run [Publish optional engines](.github/workflows/publish-engines.yml) manually on `main` or `release/v2.0.0` after the native build. The workflow must exist on the default branch. It uses the GitHub Actions token to publish both archives as a prerelease. No engine signing key is needed.

@@ -48,3 +48,5 @@ The [packaging script](../scripts/package-engines.cjs) uses the native bundle’
 After consent, the installer requests the pinned GitHub asset and allows one redirect to GitHub’s release asset host. It checks sizes and SHA-256 hashes of both the download and decompressed file before making it executable.
 
 The first request for each installed engine in a batch checks the executable against the shipped digest. Files that need a missing or invalid engine fail individually. Packaged clients never search PATH for a replacement.
+
+[Engine management](../packages/engine/src/converters/engine-management.ts) tracks the versions installed or used by the desktop and CLI with separate marker directories. A successful conversion retires that client's older versions. Cleanup skips versions claimed by the other client or lacking ownership markers. Each active conversion runs through a temporary hard link so removal can detect in-use binaries. Storage totals include retained versions.

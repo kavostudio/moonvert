@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { constants, createReadStream, createWriteStream } from 'node:fs';
 import { access, chmod, link, lstat, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip } from 'node:zlib';
 import { z } from 'zod';
@@ -17,7 +17,7 @@ const manifest = z.object({
     tag: z.string().regex(/^engines-[a-f0-9]{64}$/),
     engines: z.object({ pandoc: binary, geospatial: binary }),
 });
-const engines = {
+export const engines = {
     pandoc: { label: 'Pandoc', file: 'pandoc' },
     geospatial: { label: 'Geospatial', file: 'convert_geo' },
 };
@@ -29,11 +29,31 @@ export type InstalledEngines = {
     consent?: (label: string, bytes: number) => Promise<boolean>;
 };
 
+export async function readManifest(source: InstalledEngines) {
+    return manifest.parse(JSON.parse(await readFile(source.manifest, 'utf8')));
+}
+
+// Never follow directory symlinks when managing executable files.
+export async function engineFolder(source: InstalledEngines, engine: Engine, digest: string) {
+    const root = join(source.directory, engine);
+    const folder = join(root, digest);
+    for (const path of [source.directory, root, folder]) {
+        try {
+            if (!(await lstat(path)).isDirectory()) throw new Error('Invalid engine directory.');
+        } catch (error) {
+            if (error instanceof Error && 'code' in error && error.code === 'ENOENT') break;
+            throw error;
+        }
+    }
+    return folder;
+}
+
 export async function resolveInstalledEngine(engine: Engine, source: InstalledEngines, signal: AbortSignal, report?: (message: string) => void): Promise<string> {
     const { label, file } = engines[engine];
-    const { engines: entries, tag } = manifest.parse(JSON.parse(await readFile(source.manifest, 'utf8')));
+    const { engines: entries, tag } = await readManifest(source);
     const { digest, size, downloadSize, archiveDigest } = entries[engine];
-    const path = join(source.directory, engine, digest, file);
+    const folder = await engineFolder(source, engine, digest);
+    const path = join(folder, file);
     const existing = await lstat(path).catch((error: unknown) => {
         if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
         throw error;
@@ -52,7 +72,6 @@ export async function resolveInstalledEngine(engine: Engine, source: InstalledEn
     if (!(await source.consent(label, downloadSize))) throw new Error(`${label} download declined.`);
     signal.throwIfAborted();
 
-    const folder = dirname(path);
     await mkdir(folder, { recursive: true, mode: 0o700 });
     const staging = await mkdtemp(join(folder, '.install-'));
     const temp = join(staging, file);
