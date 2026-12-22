@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { z } from 'zod';
 import { ConversionManager } from '@moonvert/engine/manager';
-import { engineAction, manageEngines, createEngineResolver, installedEngineResolver, type ConversionRuntime } from '@moonvert/engine/runtime';
+import { engineAction, manageEngines, createEngineResolver, installedEngineResolver, resolveEngineStorage, type ConversionRuntime } from '@moonvert/engine/runtime';
 import { AllowedConversionOptions } from '@moonvert/engine/formats';
 import {
     AudioFileFormatZod,
@@ -42,7 +42,7 @@ const batch = z.object({
 });
 
 const dist = resolve(import.meta.dirname, '..');
-const storage = { manifest: join(dist, 'engines.json'), directory: join(homedir(), 'Library/Application Support/Moonvert/engines') };
+const storage = resolveEngineStorage(dist, join(homedir(), 'Library', 'Application Support'));
 const development = !existsSync(join(dist, 'bin/node'));
 const modular = !development && existsSync(storage.manifest);
 

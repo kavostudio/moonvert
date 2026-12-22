@@ -5,13 +5,13 @@ import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
-import { installedEngineResolver, manageEngines, runEngine, type EngineAction } from '@moonvert/engine/runtime';
+import { installedEngineResolver, resolveEngineStorage, manageEngines, runEngine, type EngineAction } from '@moonvert/engine/runtime';
 
 test('a modular build installs only approved, verified engines and works offline', async (t) => {
     const cwd = await mkdtemp(join(tmpdir(), 'moonvert engines '));
     t.after(() => rm(cwd, { recursive: true, force: true }));
-    const directory = join(cwd, 'Application Support/engines');
-    const manifest = join(cwd, 'dist/engines.json');
+    const { directory, manifest } = resolveEngineStorage(join(cwd, 'dist'), join(cwd, 'Application Support'));
+    assert.equal(directory, join(cwd, 'Application Support/Moonvert/engines'));
     const script = resolve('../../scripts/package-engines.cjs');
     const bytes = Buffer.from('fake executable');
     const digest = createHash('sha256').update(bytes).digest('hex');

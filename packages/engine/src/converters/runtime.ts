@@ -1,5 +1,6 @@
 import { constants } from 'node:fs';
 import { access } from 'node:fs/promises';
+import { join } from 'node:path';
 import { type Engine, type InstalledEngines, resolveInstalledEngine } from './installed-engine';
 
 import { useInstalledEngine, type EngineClient } from './engine-management';
@@ -23,6 +24,10 @@ async function resolveExecutable(engine: Engine, source: EngineSource, signal: A
     if (source.kind === 'installed') return resolveInstalledEngine(engine, source, signal, report);
     await access(source.path, constants.X_OK);
     return source.path;
+}
+
+export function resolveEngineStorage(resourcesPath: string, appData: string) {
+    return { manifest: join(resourcesPath, 'engines.json'), directory: join(appData, 'Moonvert', 'engines') };
 }
 
 export function installedEngineResolver(options: InstalledEngines): ConversionRuntime['resolveEngine'] {

@@ -1,14 +1,14 @@
 import { app, dialog } from 'electron';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { createEngineResolver, installedEngineResolver, type ConversionRuntime } from '@moonvert/engine/runtime';
+import { createEngineResolver, installedEngineResolver, resolveEngineStorage, type ConversionRuntime } from '@moonvert/engine/runtime';
 import { logDebug } from 'main/utils/debug-logger';
 import { config } from 'shared/config/app-config';
 
 export function engineStorage() {
-    const manifest = join(process.resourcesPath, 'engines.json');
-    if (process.env.NODE_ENV === 'development' || !existsSync(manifest)) return null;
-    return { manifest, directory: join(app.getPath('appData'), 'Moonvert', 'engines') };
+    if (process.env.NODE_ENV === 'development') return null;
+    const storage = resolveEngineStorage(process.resourcesPath, app.getPath('appData'));
+    return existsSync(storage.manifest) ? storage : null;
 }
 
 export function electronConversionRuntime(): ConversionRuntime {
