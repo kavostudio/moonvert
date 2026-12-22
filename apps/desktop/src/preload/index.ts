@@ -1,4 +1,5 @@
-import { contextBridge } from 'electron';
+import { IPCChannels, IPCEvents, type IPCRequest, type IPCResponse } from 'shared/ipc/ipc-config';
+import { contextBridge, ipcRenderer } from 'electron';
 import { conversionAPI } from './conversion';
 import type { ConversionAPI } from './conversion';
 import { fileAPI } from './file';
@@ -17,6 +18,18 @@ declare global {
 const API = {
     username: process.env.USER,
     conversion: conversionAPI,
+    engines: {
+        async manage(request: IPCRequest<'engines:manage'>, progress: (percent: number) => void): Promise<IPCResponse<'engines:manage'>> {
+            const listener = (_: unknown, percent: number) => progress(percent);
+            ipcRenderer.on(IPCEvents.engines.progress, listener);
+            try {
+                return await ipcRenderer.invoke(IPCChannels.engines.manage, request);
+            } finally {
+                ipcRenderer.removeListener(IPCEvents.engines.progress, listener);
+            }
+        },
+        cancel: (): Promise<void> => ipcRenderer.invoke(IPCChannels.engines.cancel),
+    },
     file: fileAPI,
     license: licenseAPI,
     theme: themeAPI,

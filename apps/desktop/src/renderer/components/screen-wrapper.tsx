@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { InformationDialog } from 'renderer/components/information-dialog';
+import { SettingsDialog } from 'renderer/components/settings';
 import { cn } from 'renderer/lib/utils';
 import { LicenseDialog } from './license-dialog';
 
@@ -14,7 +14,7 @@ function ScreenHeader({ children, className = '' }: ScreenHeaderProps) {
             {children && <div className="flex w-full justify-between">{children}</div>}
             <div className="ml-auto flex items-center gap-2">
                 <LicenseDialog />
-                <InformationDialog />
+                <SettingsDialog />
             </div>
         </div>
     );

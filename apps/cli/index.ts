@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { z } from 'zod';
 import { ConversionManager } from '@moonvert/engine/manager';
-import type { ConversionRuntime } from '@moonvert/engine/runtime';
+import { engineAction, manageEngines, createEngines, resolveEngineStorage, type ConversionRuntime } from '@moonvert/engine/runtime';
 import { AllowedConversionOptions } from '@moonvert/engine/formats';
 import {
     AudioFileFormatZod,
@@ -41,21 +42,32 @@ const batch = z.object({
 });
 
 const dist = resolve(import.meta.dirname, '..');
-function executable(name: string) {
-    const path = join(dist, name, `${process.platform}-${process.arch}`, name);
-    return existsSync(path) ? path : name;
-}
+const storage = resolveEngineStorage(dist, join(homedir(), 'Library', 'Application Support'));
+const development = !existsSync(join(dist, 'bin/node'));
+const modular = !development && existsSync(storage.manifest);
 
 function runtime(outputDirectory: string): ConversionRuntime {
+    const platform = `${process.platform}-${process.arch}`;
+    const ffmpeg = join(dist, 'ffmpeg', platform, 'ffmpeg');
+    const pandoc = join(dist, 'pandoc', platform, 'pandoc');
     const helper = join(dist, 'python', process.platform, 'convert_geo');
-    const bundled = existsSync(helper);
+    const useScript = development && !existsSync(helper);
     return {
         outputDirectory: resolve(outputDirectory),
         workerDirectory: join(import.meta.dirname, 'workers'),
-        ffmpegPath: executable('ffmpeg'),
-        pandocPath: executable('pandoc'),
-        pythonPath: bundled ? helper : 'python3',
-        scriptPath: bundled ? null : resolve(dist, '../packages/engine/python/convert_geo.py'),
+        ffmpegPath: development && !existsSync(ffmpeg) ? 'ffmpeg' : ffmpeg,
+        engines: modular
+            ? createEngines({
+                  ...storage,
+                  client: 'cli',
+                  logDebug: console.error,
+                  consent: process.argv[3] === '--download-engines' ? async () => true : undefined,
+              })
+            : createEngines({
+                  pandoc: development && !existsSync(pandoc) ? { kind: 'system', command: 'pandoc' } : { kind: 'bundled', path: pandoc },
+                  geospatial: useScript ? { kind: 'system', command: 'python3' } : { kind: 'bundled', path: helper },
+              }),
+        scriptPath: useScript ? resolve(dist, '../packages/engine/python/convert_geo.py') : null,
         videoEncoder: process.platform === 'darwin' ? 'videotoolbox' : 'software',
         logDebug: (message) => console.error(message),
     };
@@ -101,7 +113,17 @@ async function convert() {
     }
 }
 
-if (process.argv[2] === 'formats') {
+if (process.argv[2] === 'engines') {
+    try {
+        const request = engineAction.safeParse({ action: process.argv[3] ?? 'list', engine: process.argv[4] });
+        if (!request.success) throw new Error('Use engines list, install, repair or remove with pandoc or geospatial.');
+        if (!modular && request.data.action !== 'list') throw new Error('Only modular builds support engine changes.');
+        send({ type: 'engines', engines: modular ? await manageEngines(storage, 'cli', request.data, new AbortController().signal) : null });
+    } catch (error) {
+        console.error(error instanceof Error ? error.message : 'Engine management failed');
+        process.exitCode = 1;
+    }
+} else if (process.argv[2] === 'formats') {
     send(AllowedConversionOptions);
 } else if (process.argv[2] === 'convert') {
     try {
@@ -111,6 +133,6 @@ if (process.argv[2] === 'formats') {
         process.exitCode = 1;
     }
 } else {
-    console.error('Usage: moonvert formats | convert < batch.json');
+    console.error('Usage: moonvert formats | convert [--download-engines] < batch.json | engines [list|install|repair|remove] [pandoc|geospatial]');
     process.exitCode = 1;
 }

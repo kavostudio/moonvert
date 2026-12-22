@@ -14,7 +14,14 @@ const authorSlug = _author.slug;
 const currentYear = new Date().getFullYear();
 const appId = `dev.${authorSlug}.${name}`.toLowerCase();
 
-const buildType: 'light' | 'standard' = process.env.BUILD_TYPE === 'light' ? 'light' : 'standard';
+const buildType = process.env.BUILD_TYPE === 'light' || process.env.BUILD_TYPE === 'modular' ? process.env.BUILD_TYPE : 'standard';
+
+const ffmpeg = { from: '../../dist/ffmpeg/darwin-${arch}/ffmpeg', to: 'ffmpeg/ffmpeg' };
+const resourcesByBuild = {
+    light: [],
+    modular: [ffmpeg, { from: '../../dist/engines.json', to: 'engines.json' }],
+    standard: [ffmpeg, { from: '../../dist/pandoc/darwin-${arch}/pandoc', to: 'pandoc/pandoc' }, { from: '../../dist/python/darwin/convert_geo', to: 'python/convert_geo' }],
+};
 
 const s3Bucket = process.env.S3_BUCKET;
 const s3Endpoint = process.env.S3_ENDPOINT;
@@ -25,7 +32,13 @@ export default {
     appId,
     productName: displayName,
     beforePack() {
-        if (buildType === 'standard') execFileSync('bash', ['../../scripts/native-bundle.sh'], { stdio: 'inherit' });
+        if (buildType !== 'light') execFileSync('bash', ['../../scripts/native-bundle.sh'], { stdio: 'inherit' });
+        if (buildType === 'modular') {
+            const node = 'dist/node/darwin-arm64/node';
+            const options = { cwd: '../..', stdio: 'inherit' } as const;
+            execFileSync(node, ['scripts/package-engines.cjs', 'dist/engines.json'], options);
+            if (process.env.npm_lifecycle_event === 'release:app') execFileSync(node, ['scripts/verify-engine-release.cjs', 'dist/engines.json'], options);
+        }
     },
     copyright: `Copyright © ${currentYear} — ${_author.name}`,
 
@@ -41,7 +54,7 @@ export default {
 
     directories: {
         app: getDevFolder(main),
-        output: `../../dist/v${version}`,
+        output: buildType === 'modular' ? '../../dist/modular' : `../../dist/v${version}`,
     },
 
     compression: 'maximum',
@@ -138,13 +151,6 @@ export default {
         compression: 'maximum',
         asarUnpack: ['**/*.node'],
         asar: true,
-        extraResources:
-            buildType === 'light'
-                ? []
-                : [
-                      { from: '../../dist/ffmpeg/darwin-${arch}/ffmpeg', to: 'ffmpeg/ffmpeg' },
-                      { from: '../../dist/pandoc/darwin-${arch}/pandoc', to: 'pandoc/pandoc' },
-                      { from: '../../dist/python/darwin/convert_geo', to: 'python/convert_geo' },
-                  ],
+        extraResources: resourcesByBuild[buildType],
     },
 } satisfies Configuration;

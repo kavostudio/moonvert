@@ -1,3 +1,4 @@
+import type { EngineAction, EngineInfo } from '@moonvert/engine/runtime';
 import type { BatchConversionProgress, BatchConversionRequest, ConversionRequest, ConversionResult } from '@moonvert/engine/types';
 import type { LicenseState, ActivateLicenseRequest, ActivateLicenseResult, CanConvertResult } from '../types/license.types';
 
@@ -91,6 +92,8 @@ export type OpenDebugLogResult = {
 };
 
 export type IPCChannelMap = {
+    'engines:cancel': { request: void; response: void };
+    'engines:manage': { request: EngineAction; response: { engines: EngineInfo[] | null } | { error: string } };
     'file:select-files': {
         request: void;
         response: fileSelectionResult;
@@ -165,6 +168,7 @@ export type IPCChannelMap = {
 };
 
 export type IPCEventMap = {
+    'engines:progress': number;
     'conversion:batch-progress': BatchConversionProgress;
     'theme:updated': GetThemeResult;
     'file:opened-with': {
@@ -186,6 +190,7 @@ export type IPCResponse<T extends IPCChannel> = IPCChannelMap[T]['response'];
 export type IPCEventData<T extends IPCEvent> = IPCEventMap[T];
 
 export const IPCChannels = {
+    engines: { manage: 'engines:manage', cancel: 'engines:cancel' },
     files: {
         selectFiles: 'file:select-files',
         saveDroppedFile: 'file:save-dropped-file',
@@ -220,6 +225,7 @@ export const IPCChannels = {
 } as const satisfies Record<string, Record<string, IPCChannel>>;
 
 export const IPCEvents = {
+    engines: { progress: 'engines:progress' },
     conversion: {
         batchProgress: 'conversion:batch-progress',
     },

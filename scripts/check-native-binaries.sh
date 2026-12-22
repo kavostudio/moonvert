@@ -10,7 +10,7 @@ node=dist/node/darwin-arm64/node
 pandoc=dist/pandoc/darwin-arm64/pandoc
 geo=dist/python/darwin/convert_geo
 for binary in "$ffmpeg" "$node" "$pandoc" "$geo"; do
-  lipo -verify_arch arm64 "$binary"
+  lipo "$binary" -verify_arch arm64
   libraries=$(otool -L "$binary")
   if echo "$libraries" | tail -n +2 | grep -Ev '^[[:space:]]+/(usr/lib|System/Library)/'; then
     echo "$binary links to non-system libraries" >&2

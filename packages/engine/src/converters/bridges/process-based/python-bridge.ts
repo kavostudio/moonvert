@@ -67,6 +67,7 @@ function scaleProgress(pythonProgress: number, initial: number, end: number): nu
 
 type RunPythonParams = {
     runtime: ConversionOptions['runtime'];
+    pythonPath: string;
     sourcePath: string;
     targetPath: string;
     sourceFormat: GeoFileFormat;
@@ -79,7 +80,8 @@ type PythonProcessResult = { outputPath: string; featuresCount: number };
 
 function runPythonProcess(params: RunPythonParams): { process: ReturnType<typeof spawn>; promise: Promise<PythonProcessResult> } {
     const { sourcePath, targetPath, sourceFormat, targetFormat, fileId, onProgress } = params;
-    const { pythonPath, scriptPath, logDebug } = params.runtime;
+    const { pythonPath } = params;
+    const { scriptPath, logDebug } = params.runtime;
 
     const args = scriptPath ? [scriptPath, sourcePath, targetPath, sourceFormat, targetFormat] : [sourcePath, targetPath, sourceFormat, targetFormat];
 
@@ -169,44 +171,52 @@ async function convert(options: ConversionOptions): Promise<ConversionResult> {
     const initialProgress = options.initialProgress ?? 0;
     const expectedEndProgress = options.expectedEndProgress ?? 100;
 
-    abortSignal.throwIfAborted();
-    const { process: pythonProcess, promise } = runPythonProcess({
-        runtime: options.runtime,
-        sourcePath,
-        targetPath,
-        sourceFormat,
-        targetFormat,
-        fileId,
-        onProgress: (pythonProgress) => {
-            progress.processing(scaleProgress(pythonProgress, initialProgress, expectedEndProgress));
-        },
-    });
+    return options.runtime.engines.use<ConversionResult>(
+        'geospatial',
+        abortSignal,
+        (message) => progress.processing(10, message),
+        async (pythonPath) => {
+            abortSignal.throwIfAborted();
+            const { process: pythonProcess, promise } = runPythonProcess({
+                runtime: options.runtime,
+                pythonPath,
+                sourcePath,
+                targetPath,
+                sourceFormat,
+                targetFormat,
+                fileId,
+                onProgress: (pythonProgress) => {
+                    progress.processing(scaleProgress(pythonProgress, initialProgress, expectedEndProgress));
+                },
+            });
 
-    const outcome = await abortable({
-        signal: abortSignal,
-        operation: () => promise,
-        onAbort: () => {
-            if (!pythonProcess.killed) {
-                pythonProcess.kill('SIGTERM');
+            const outcome = await abortable({
+                signal: abortSignal,
+                operation: () => promise,
+                onAbort: () => {
+                    if (!pythonProcess.killed) {
+                        pythonProcess.kill('SIGTERM');
+                    }
+                },
+            });
+
+            if (!outcome.success) {
+                const error = outcome.aborted ? outcome.reason : outcome.error.message;
+                progress.failed(error);
+                return { success: false, error };
+            }
+
+            try {
+                return await processOutput(outcome.value.outputPath, outcome.value.featuresCount);
+            } catch (error) {
+                const message = error instanceof Error ? error.message : 'Unknown error';
+                const errorMsg = `Conversion succeeded but failed to read result: ${message}`;
+                void options.runtime.logDebug('Failed to read conversion result', { fileId, error: message });
+                progress.failed(errorMsg);
+                return { success: false, error: errorMsg };
             }
         },
-    });
-
-    if (!outcome.success) {
-        const error = outcome.aborted ? outcome.reason : outcome.error.message;
-        progress.failed(error);
-        return { success: false, error };
-    }
-
-    try {
-        return await processOutput(outcome.value.outputPath, outcome.value.featuresCount);
-    } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error';
-        const errorMsg = `Conversion succeeded but failed to read result: ${message}`;
-        void options.runtime.logDebug('Failed to read conversion result', { fileId, error: message });
-        progress.failed(errorMsg);
-        return { success: false, error: errorMsg };
-    }
+    );
 }
 
 export const $$pythonBridge = {
