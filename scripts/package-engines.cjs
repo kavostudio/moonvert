@@ -4,7 +4,7 @@ const { mkdir, readFile, stat, writeFile } = require('node:fs/promises');
 const { pipeline } = require('node:stream/promises');
 const { createGzip } = require('node:zlib');
 
-const files = { pandoc: 'pandoc/darwin-arm64/pandoc', geospatial: 'python/darwin/convert_geo' };
+const files = require('../packages/engine/src/converters/engines.json');
 
 async function main() {
     const output = process.argv[2];
@@ -12,7 +12,7 @@ async function main() {
     const engines = {};
     if (!output) await mkdir('dist/distribution', { recursive: true });
 
-    for (const [name, entry] of Object.entries(files)) {
+    for (const [name, { binary: entry }] of Object.entries(files)) {
         const path = `dist/${entry}`;
         const binary = createHash('sha256');
         const archive = createHash('sha256');

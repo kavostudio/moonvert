@@ -1,4 +1,3 @@
-import { runEngine } from '../../runtime';
 import archiver from 'archiver';
 import { abortable } from '../../../utils/abortable';
 import { randomBytes } from 'node:crypto';
@@ -172,48 +171,52 @@ async function convert(options: ConversionOptions): Promise<ConversionResult> {
     const initialProgress = options.initialProgress ?? 0;
     const expectedEndProgress = options.expectedEndProgress ?? 100;
 
-    const path = await options.runtime.resolveEngine('geospatial', abortSignal, (message) => progress.processing(10, message));
-    return runEngine<ConversionResult>(options.runtime, path, async (pythonPath) => {
-        abortSignal.throwIfAborted();
-        const { process: pythonProcess, promise } = runPythonProcess({
-            runtime: options.runtime,
-            pythonPath,
-            sourcePath,
-            targetPath,
-            sourceFormat,
-            targetFormat,
-            fileId,
-            onProgress: (pythonProgress) => {
-                progress.processing(scaleProgress(pythonProgress, initialProgress, expectedEndProgress));
-            },
-        });
+    return options.runtime.engines.use<ConversionResult>(
+        'geospatial',
+        abortSignal,
+        (message) => progress.processing(10, message),
+        async (pythonPath) => {
+            abortSignal.throwIfAborted();
+            const { process: pythonProcess, promise } = runPythonProcess({
+                runtime: options.runtime,
+                pythonPath,
+                sourcePath,
+                targetPath,
+                sourceFormat,
+                targetFormat,
+                fileId,
+                onProgress: (pythonProgress) => {
+                    progress.processing(scaleProgress(pythonProgress, initialProgress, expectedEndProgress));
+                },
+            });
 
-        const outcome = await abortable({
-            signal: abortSignal,
-            operation: () => promise,
-            onAbort: () => {
-                if (!pythonProcess.killed) {
-                    pythonProcess.kill('SIGTERM');
-                }
-            },
-        });
+            const outcome = await abortable({
+                signal: abortSignal,
+                operation: () => promise,
+                onAbort: () => {
+                    if (!pythonProcess.killed) {
+                        pythonProcess.kill('SIGTERM');
+                    }
+                },
+            });
 
-        if (!outcome.success) {
-            const error = outcome.aborted ? outcome.reason : outcome.error.message;
-            progress.failed(error);
-            return { success: false, error };
-        }
+            if (!outcome.success) {
+                const error = outcome.aborted ? outcome.reason : outcome.error.message;
+                progress.failed(error);
+                return { success: false, error };
+            }
 
-        try {
-            return await processOutput(outcome.value.outputPath, outcome.value.featuresCount);
-        } catch (error) {
-            const message = error instanceof Error ? error.message : 'Unknown error';
-            const errorMsg = `Conversion succeeded but failed to read result: ${message}`;
-            void options.runtime.logDebug('Failed to read conversion result', { fileId, error: message });
-            progress.failed(errorMsg);
-            return { success: false, error: errorMsg };
-        }
-    });
+            try {
+                return await processOutput(outcome.value.outputPath, outcome.value.featuresCount);
+            } catch (error) {
+                const message = error instanceof Error ? error.message : 'Unknown error';
+                const errorMsg = `Conversion succeeded but failed to read result: ${message}`;
+                void options.runtime.logDebug('Failed to read conversion result', { fileId, error: message });
+                progress.failed(errorMsg);
+                return { success: false, error: errorMsg };
+            }
+        },
+    );
 }
 
 export const $$pythonBridge = {

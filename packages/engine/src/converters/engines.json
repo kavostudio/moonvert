@@ -1,0 +1,4 @@
+{
+    "pandoc": { "label": "Pandoc", "binary": "pandoc/darwin-arm64/pandoc" },
+    "geospatial": { "label": "Geospatial", "binary": "python/darwin/convert_geo" }
+}

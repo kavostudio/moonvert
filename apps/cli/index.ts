@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { z } from 'zod';
 import { ConversionManager } from '@moonvert/engine/manager';
-import { engineAction, manageEngines, createEngineResolver, installedEngineResolver, resolveEngineStorage, type ConversionRuntime } from '@moonvert/engine/runtime';
+import { engineAction, manageEngines, createEngines, resolveEngineStorage, type ConversionRuntime } from '@moonvert/engine/runtime';
 import { AllowedConversionOptions } from '@moonvert/engine/formats';
 import {
     AudioFileFormatZod,
@@ -53,16 +53,17 @@ function runtime(outputDirectory: string): ConversionRuntime {
     const helper = join(dist, 'python', process.platform, 'convert_geo');
     const useScript = development && !existsSync(helper);
     return {
-        engineClient: modular ? 'cli' : undefined,
         outputDirectory: resolve(outputDirectory),
         workerDirectory: join(import.meta.dirname, 'workers'),
         ffmpegPath: development && !existsSync(ffmpeg) ? 'ffmpeg' : ffmpeg,
-        resolveEngine: modular
-            ? installedEngineResolver({
+        engines: modular
+            ? createEngines({
                   ...storage,
+                  client: 'cli',
+                  logDebug: console.error,
                   consent: process.argv[3] === '--download-engines' ? async () => true : undefined,
               })
-            : createEngineResolver({
+            : createEngines({
                   pandoc: development && !existsSync(pandoc) ? { kind: 'system', command: 'pandoc' } : { kind: 'bundled', path: pandoc },
                   geospatial: useScript ? { kind: 'system', command: 'python3' } : { kind: 'bundled', path: helper },
               }),
@@ -115,7 +116,7 @@ async function convert() {
 if (process.argv[2] === 'engines') {
     try {
         const request = engineAction.safeParse({ action: process.argv[3] ?? 'list', engine: process.argv[4] });
-        if (!request.success) throw new Error('Use engines list, install or remove with pandoc or geospatial.');
+        if (!request.success) throw new Error('Use engines list, install, repair or remove with pandoc or geospatial.');
         if (!modular && request.data.action !== 'list') throw new Error('Only modular builds support engine changes.');
         send({ type: 'engines', engines: modular ? await manageEngines(storage, 'cli', request.data, new AbortController().signal) : null });
     } catch (error) {
@@ -132,6 +133,6 @@ if (process.argv[2] === 'engines') {
         process.exitCode = 1;
     }
 } else {
-    console.error('Usage: moonvert formats | convert [--download-engines] < batch.json | engines [list|install|remove] [pandoc|geospatial]');
+    console.error('Usage: moonvert formats | convert [--download-engines] < batch.json | engines [list|install|repair|remove] [pandoc|geospatial]');
     process.exitCode = 1;
 }

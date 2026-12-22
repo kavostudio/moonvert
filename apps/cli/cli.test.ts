@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { z } from 'zod';
 import { ConversionManager } from '@moonvert/engine/manager';
-import { createEngineResolver, type ConversionRuntime } from '@moonvert/engine/runtime';
+import { createEngines, type ConversionRuntime } from '@moonvert/engine/runtime';
 
 function cli(input: string) {
     const child = spawnSync(process.execPath, ['../../dist/cli/moonvert.mjs', 'convert'], { input, encoding: 'utf8', timeout: 10000 });
@@ -60,7 +60,7 @@ test('canceling a batch does not prevent the next batch from running', async (t)
         outputDirectory,
         workerDirectory: resolve('../../dist/cli/workers'),
         ffmpegPath: 'ffmpeg',
-        resolveEngine: createEngineResolver({ pandoc: { kind: 'system', command: 'pandoc' }, geospatial: { kind: 'system', command: 'python3' } }),
+        engines: createEngines({ pandoc: { kind: 'system', command: 'pandoc' }, geospatial: { kind: 'system', command: 'python3' } }),
         scriptPath: null,
         videoEncoder: 'software',
         logDebug: () => {},

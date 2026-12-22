@@ -1,4 +1,3 @@
-import { runEngine } from '../../runtime';
 import { abortable } from '../../../utils/abortable';
 import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
@@ -72,46 +71,50 @@ async function convert(options: ConversionOptions): Promise<ConversionResult> {
     const { sourcePath, targetPath, sourceFormat, targetFormat, onProgress, fileId, abortSignal } = options;
     const progress = createProgressReporter(onProgress, fileId);
 
-    const { resolveEngine, logDebug } = options.runtime;
-    const path = await resolveEngine('pandoc', abortSignal, (message) => progress.processing(5, message));
-    return runEngine<ConversionResult>(options.runtime, path, async (pandocPath) => {
-        void logDebug('Pandoc conversion starting', { fileId, sourcePath, targetPath, sourceFormat, targetFormat });
+    const { logDebug } = options.runtime;
+    return options.runtime.engines.use<ConversionResult>(
+        'pandoc',
+        abortSignal,
+        (message) => progress.processing(5, message),
+        async (pandocPath) => {
+            void logDebug('Pandoc conversion starting', { fileId, sourcePath, targetPath, sourceFormat, targetFormat });
 
-        progress.processing(10, 'Starting Pandoc conversion...');
+            progress.processing(10, 'Starting Pandoc conversion...');
 
-        const args = [sourcePath, '-f', mapFormatToPandoc(sourceFormat), '-t', mapFormatToPandoc(targetFormat), '-o', targetPath];
+            const args = [sourcePath, '-f', mapFormatToPandoc(sourceFormat), '-t', mapFormatToPandoc(targetFormat), '-o', targetPath];
 
-        progress.processing(33, 'Converting document...');
-        abortSignal.throwIfAborted();
-        const { process: pandocProcess, promise } = runPandocProcess({ pandocPath, args, fileId, logDebug });
+            progress.processing(33, 'Converting document...');
+            abortSignal.throwIfAborted();
+            const { process: pandocProcess, promise } = runPandocProcess({ pandocPath, args, fileId, logDebug });
 
-        const outcome = await abortable({
-            signal: abortSignal,
-            operation: () => promise,
-            onAbort: () => {
-                if (!pandocProcess.killed) {
-                    pandocProcess.kill('SIGTERM');
-                }
-            },
-        });
+            const outcome = await abortable({
+                signal: abortSignal,
+                operation: () => promise,
+                onAbort: () => {
+                    if (!pandocProcess.killed) {
+                        pandocProcess.kill('SIGTERM');
+                    }
+                },
+            });
 
-        if (!outcome.success) {
-            const error = outcome.aborted ? outcome.reason : outcome.error.message;
-            progress.failed(error);
-            return { success: false, error };
-        }
+            if (!outcome.success) {
+                const error = outcome.aborted ? outcome.reason : outcome.error.message;
+                progress.failed(error);
+                return { success: false, error };
+            }
 
-        try {
-            const stats = await stat(targetPath);
-            return { success: true, outputPath: targetPath, fileSize: stats.size };
-        } catch (error) {
-            const message = error instanceof Error ? error.message : 'Unknown error';
-            const errorMsg = `Failed to read output file: ${message}`;
-            void logDebug('Pandoc output read failed', { fileId, error: errorMsg });
-            progress.failed(errorMsg);
-            return { success: false, error: errorMsg };
-        }
-    });
+            try {
+                const stats = await stat(targetPath);
+                return { success: true, outputPath: targetPath, fileSize: stats.size };
+            } catch (error) {
+                const message = error instanceof Error ? error.message : 'Unknown error';
+                const errorMsg = `Failed to read output file: ${message}`;
+                void logDebug('Pandoc output read failed', { fileId, error: errorMsg });
+                progress.failed(errorMsg);
+                return { success: false, error: errorMsg };
+            }
+        },
+    );
 }
 
 export const $$pandocBridge = {

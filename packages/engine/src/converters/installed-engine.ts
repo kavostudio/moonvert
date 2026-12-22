@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
 import { constants, createReadStream, createWriteStream } from 'node:fs';
-import { access, chmod, link, lstat, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { access, chmod, link, lstat, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip } from 'node:zlib';
 import { z } from 'zod';
 
+import engines from './engines.json';
+export { engines };
+export const engineId = z.enum(Object.keys(engines).filter((key): key is keyof typeof engines => Object.hasOwn(engines, key)));
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 const binary = z.object({
     digest: sha256,
@@ -15,13 +18,8 @@ const binary = z.object({
 });
 const manifest = z.object({
     tag: z.string().regex(/^engines-[a-f0-9]{64}$/),
-    engines: z.object({ pandoc: binary, geospatial: binary }),
+    engines: z.record(engineId, binary),
 });
-export const engines = {
-    pandoc: { label: 'Pandoc', file: 'pandoc' },
-    geospatial: { label: 'Geospatial', file: 'convert_geo' },
-};
-
 export type Engine = keyof typeof engines;
 export type InstalledEngines = {
     manifest: string;
@@ -48,92 +46,122 @@ export async function engineFolder(source: InstalledEngines, engine: Engine, dig
     return folder;
 }
 
-export async function resolveInstalledEngine(engine: Engine, source: InstalledEngines, signal: AbortSignal, report?: (message: string) => void): Promise<string> {
-    const { label, file } = engines[engine];
-    const { engines: entries, tag } = await readManifest(source);
-    const { digest, size, downloadSize, archiveDigest } = entries[engine];
-    const folder = await engineFolder(source, engine, digest);
-    const path = join(folder, file);
-    const existing = await lstat(path).catch((error: unknown) => {
-        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
-        throw error;
-    });
-    if (existing) {
-        if (!existing.isFile()) throw new Error(`Invalid ${label} engine file.`);
+export class EngineError extends Error {}
+
+export async function verifyInstalledEngine(path: string, pin: z.infer<typeof binary>, signal?: AbortSignal) {
+    try {
+        const info = await lstat(path);
+        if (!info.isFile()) throw new EngineError('Invalid engine file.');
+        if (info.size !== pin.size) return 'corrupted';
         await access(path, constants.X_OK);
         const hash = createHash('sha256');
         for await (const chunk of createReadStream(path, { signal })) hash.update(chunk);
-        if (hash.digest('hex') !== digest) throw new Error(`${label} engine failed verification.`);
-        return path;
+        return hash.digest('hex') === pin.digest ? 'installed' : 'corrupted';
+    } catch (error) {
+        if (error instanceof Error && 'code' in error) {
+            if (error.code === 'ENOENT') return 'missing';
+            if (error.code === 'EACCES') return 'corrupted';
+        }
+        throw error;
     }
+}
 
+export async function resolveInstalledEngine(
+    engine: Engine,
+    source: InstalledEngines,
+    signal: AbortSignal,
+    report?: (percent: number) => void,
+    mode: 'convert' | 'install' | 'repair' = 'convert',
+) {
+    const { label, binary } = engines[engine];
+    const { engines: entries, tag } = await readManifest(source);
+    const pin = entries[engine];
+    const folder = await engineFolder(source, engine, pin.digest);
+    const path = join(folder, basename(binary));
+    const status = await verifyInstalledEngine(path, pin, signal);
+    if (status === 'installed') return path;
+    if (status === 'corrupted' && mode !== 'repair') throw new EngineError(`${label} engine failed verification. Repair it in Settings or run moonvert engines repair ${engine}.`);
     signal.throwIfAborted();
-    if (!source.consent) throw new Error(`${label} engine is missing.`);
-    if (!(await source.consent(label, downloadSize))) throw new Error(`${label} download declined.`);
+    if (mode === 'convert') {
+        if (!source.consent) throw new EngineError(`${label} engine is missing.`);
+        if (!(await source.consent(label, pin.downloadSize))) throw new EngineError(`${label} download declined.`);
+    }
     signal.throwIfAborted();
-
     await mkdir(folder, { recursive: true, mode: 0o700 });
-    const staging = await mkdtemp(join(folder, '.install-'));
-    const temp = join(staging, file);
+    const staging = await mkdtemp(join(folder, `.install-${process.pid}-`));
+    const temp = join(staging, basename(path));
     try {
-        const timeout = AbortSignal.any([signal, AbortSignal.timeout(300000)]);
         const url = `https://github.com/kavostudio/moonvert/releases/download/${tag}/${engine}-darwin-arm64.gz`;
-        const options = { signal: timeout, headers: { 'Accept-Encoding': 'identity' } };
-        let response = await fetch(url, { ...options, redirect: 'manual' });
-        if (response.status === 302) {
-            const location = response.headers.get('location');
-            await response.body?.cancel();
-            if (!location || new URL(location).origin !== 'https://release-assets.githubusercontent.com') throw new Error('Unexpected GitHub release redirect.');
-            response = await fetch(location, { ...options, redirect: 'error' });
-        }
-        if (response.status !== 200 || !response.body) {
-            await response.body?.cancel();
-            throw new Error(`${label} download failed (HTTP ${response.status}).`);
-        }
-
-        const compressed = createHash('sha256');
-        let received = 0;
-        let written = 0;
-        let percent = -1;
-        const hash = createHash('sha256');
-        await pipeline(
-            response.body,
-            async function* (chunks: AsyncIterable<Uint8Array>) {
-                for await (const chunk of chunks) {
-                    received += chunk.length;
-                    compressed.update(chunk);
-                    if (received > downloadSize) throw new Error(`Unexpected ${label} download size.`);
-                    const next = Math.floor((received * 100) / downloadSize);
-                    if (next !== percent) report?.(`Downloading ${label} (${next}%)`);
-                    percent = next;
-                    yield chunk;
-                }
-            },
-            createGunzip(),
-            async function* (chunks: AsyncIterable<Uint8Array>) {
-                for await (const chunk of chunks) {
-                    written += chunk.length;
-                    if (written > size) throw new Error(`Unexpected ${label} engine size.`);
-                    hash.update(chunk);
-                    yield chunk;
-                }
-            },
-            createWriteStream(temp, { flags: 'wx', mode: 0o600 }),
-            { signal: timeout },
-        );
-        if (received !== downloadSize || written !== size || compressed.digest('hex') !== archiveDigest || hash.digest('hex') !== digest)
-            throw new Error(`${label} engine failed verification.`);
+        await downloadEngine(url, temp, pin, signal, report);
         await chmod(temp, 0o700);
         signal.throwIfAborted();
-        // Another process may have installed the same version while this one downloaded.
-        try {
-            await link(temp, path);
-        } catch (error) {
-            if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
-            return await resolveInstalledEngine(engine, { ...source, consent: undefined }, signal);
+        if (status === 'corrupted') {
+            await rename(temp, path);
+        } else {
+            try {
+                await link(temp, path);
+            } catch (error) {
+                if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+                if ((await verifyInstalledEngine(path, pin, signal)) !== 'installed') throw new EngineError('Installed engine failed verification.');
+            }
         }
         return path;
     } finally {
         await rm(staging, { recursive: true, force: true });
     }
+}
+
+async function downloadEngine(
+    url: string,
+    temp: string,
+    { size, downloadSize, archiveDigest, digest }: z.infer<typeof binary>,
+    signal: AbortSignal,
+    report?: (percent: number) => void,
+) {
+    const timeout = AbortSignal.any([signal, AbortSignal.timeout(300000)]);
+    const options = { signal: timeout, headers: { 'Accept-Encoding': 'identity' } };
+    let response = await fetch(url, { ...options, redirect: 'manual' });
+    if (response.status === 302) {
+        const location = response.headers.get('location');
+        await response.body?.cancel();
+        if (!location || new URL(location).origin !== 'https://release-assets.githubusercontent.com') throw new Error('Unexpected GitHub release redirect.');
+        response = await fetch(location, { ...options, redirect: 'error' });
+    }
+    if (response.status !== 200 || !response.body) {
+        await response.body?.cancel();
+        throw new EngineError(`Engine release unavailable (HTTP ${response.status}).`);
+    }
+
+    const compressed = createHash('sha256');
+    let received = 0;
+    let written = 0;
+    let percent = -1;
+    const hash = createHash('sha256');
+    await pipeline(
+        response.body,
+        async function* (chunks: AsyncIterable<Uint8Array>) {
+            for await (const chunk of chunks) {
+                received += chunk.length;
+                compressed.update(chunk);
+                if (received > downloadSize) throw new EngineError('Unexpected engine download size.');
+                const next = Math.floor((received * 100) / downloadSize);
+                if (next !== percent) report?.(next);
+                percent = next;
+                yield chunk;
+            }
+        },
+        createGunzip(),
+        async function* (chunks: AsyncIterable<Uint8Array>) {
+            for await (const chunk of chunks) {
+                written += chunk.length;
+                if (written > size) throw new EngineError('Unexpected engine size.');
+                hash.update(chunk);
+                yield chunk;
+            }
+        },
+        createWriteStream(temp, { flags: 'wx', mode: 0o600 }),
+        { signal: timeout },
+    );
+    if (received !== downloadSize || written !== size || compressed.digest('hex') !== archiveDigest || hash.digest('hex') !== digest)
+        throw new EngineError('Engine download failed verification.');
 }

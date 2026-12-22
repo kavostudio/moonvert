@@ -1,7 +1,7 @@
 import { app, dialog } from 'electron';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { createEngineResolver, installedEngineResolver, resolveEngineStorage, type ConversionRuntime } from '@moonvert/engine/runtime';
+import { createEngines, resolveEngineStorage, type ConversionRuntime } from '@moonvert/engine/runtime';
 import { logDebug } from 'main/utils/debug-logger';
 import { config } from 'shared/config/app-config';
 
@@ -19,13 +19,14 @@ export function electronConversionRuntime(): ConversionRuntime {
     const storage = engineStorage();
 
     return {
-        engineClient: storage ? 'desktop' : undefined,
         outputDirectory: join(app.getPath('temp'), config.tempFolders.fileDropsTempFolder),
         workerDirectory: join(root, dev ? 'node_modules/.dev/main/workers' : 'main/workers'),
         ffmpegPath: binary('ffmpeg'),
-        resolveEngine: storage
-            ? installedEngineResolver({
+        engines: storage
+            ? createEngines({
                   ...storage,
+                  client: 'desktop',
+                  logDebug,
                   async consent(label, bytes) {
                       const { response } = await dialog.showMessageBox({
                           type: 'question',
@@ -38,7 +39,7 @@ export function electronConversionRuntime(): ConversionRuntime {
                       return response === 0;
                   },
               })
-            : createEngineResolver({
+            : createEngines({
                   pandoc: { kind: 'bundled', path: binary('pandoc') },
                   geospatial: dev ? { kind: 'system', command: 'python3' } : { kind: 'bundled', path: join(process.resourcesPath, 'python', 'convert_geo') },
               }),
