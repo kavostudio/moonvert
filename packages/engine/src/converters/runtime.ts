@@ -40,7 +40,8 @@ export function createEngines(sources: EngineSources) {
                 batch = {};
                 batches.set(signal, batch);
             }
-            const path = await (batch[engine] ??= resolve(engine, signal, report));
+            batch[engine] ??= resolve(engine, signal, report);
+            const path = await batch[engine];
             signal.throwIfAborted();
             return 'client' in sources ? useInstalledEngine(path, sources.client, run, sources.logDebug) : run(path);
         },
