@@ -84,7 +84,7 @@ async function removeVersion(folder: string, file: string) {
 export async function manageEngines(source: InstalledEngines, client: EngineClient, request: EngineAction, signal: AbortSignal, report?: (percent: number) => void) {
     const action = engineAction.parse(request);
     if (action.action === 'install' || action.action === 'repair') {
-        const path = await resolveInstalledEngine(action.engine, source, signal, report, action.action);
+        const path = await resolveInstalledEngine(action.engine, source, signal, (download) => report?.(download.percent), action.action);
         await mkdir(join(dirname(path), '.' + client), { recursive: true });
     } else if (action.action === 'remove') {
         const { digest } = (await readManifest(source)).engines[action.engine];

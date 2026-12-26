@@ -6,6 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import { createGunzip } from 'node:zlib';
 import { z } from 'zod';
 
+import type { EngineDownload } from '../conversion.types';
 import engines from './engines.json';
 export { engines };
 export const engineId = z.enum(Object.keys(engines).filter((key): key is keyof typeof engines => Object.hasOwn(engines, key)));
@@ -70,7 +71,7 @@ export async function resolveInstalledEngine(
     engine: Engine,
     source: InstalledEngines,
     signal: AbortSignal,
-    report?: (percent: number) => void,
+    report?: (download: EngineDownload) => void,
     mode: 'convert' | 'install' | 'repair' = 'convert',
 ) {
     const { label, binary } = engines[engine];
@@ -92,7 +93,7 @@ export async function resolveInstalledEngine(
     const temp = join(staging, basename(path));
     try {
         const url = `https://github.com/kavostudio/moonvert/releases/download/${tag}/${engine}-darwin-arm64.gz`;
-        await downloadEngine(url, temp, pin, signal, report);
+        await downloadEngine(url, temp, pin, signal, label, report);
         await chmod(temp, 0o700);
         signal.throwIfAborted();
         if (status === 'corrupted') {
@@ -116,8 +117,11 @@ async function downloadEngine(
     temp: string,
     { size, downloadSize, archiveDigest, digest }: z.infer<typeof binary>,
     signal: AbortSignal,
-    report?: (percent: number) => void,
+    label: string,
+    report?: (download: EngineDownload) => void,
 ) {
+    report?.({ label, received: 0, total: downloadSize, percent: 0 });
+    signal.throwIfAborted();
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(300000)]);
     const options = { signal: timeout, headers: { 'Accept-Encoding': 'identity' } };
     let response = await fetch(url, { ...options, redirect: 'manual' });
@@ -135,7 +139,7 @@ async function downloadEngine(
     const compressed = createHash('sha256');
     let received = 0;
     let written = 0;
-    let percent = -1;
+    let percent = 0;
     const hash = createHash('sha256');
     await pipeline(
         response.body,
@@ -145,7 +149,7 @@ async function downloadEngine(
                 compressed.update(chunk);
                 if (received > downloadSize) throw new EngineError('Unexpected engine download size.');
                 const next = Math.floor((received * 100) / downloadSize);
-                if (next !== percent) report?.(next);
+                if (next !== percent) report?.({ label, received, total: downloadSize, percent: next });
                 percent = next;
                 yield chunk;
             }

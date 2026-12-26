@@ -75,7 +75,7 @@ async function convert(options: ConversionOptions): Promise<ConversionResult> {
     return options.runtime.engines.use<ConversionResult>(
         'pandoc',
         abortSignal,
-        (message) => progress.processing(5, message),
+        (download) => progress.downloading(5, download),
         async (pandocPath) => {
             void logDebug('Pandoc conversion starting', { fileId, sourcePath, targetPath, sourceFormat, targetFormat });
 

@@ -74,6 +74,24 @@ test('one prompt per batch and offline reuse', async (t) => {
     await client().use('pandoc', new AbortController().signal, () => {}, success);
 });
 
+test('conversion reports engine bytes once per batch and skips download progress offline', async (t) => {
+    const { client, gzip, server } = await fixture(t);
+    const signal = new AbortController().signal;
+    const engines = client(async () => true);
+    const report = t.mock.fn();
+    await Promise.all([1, 2].map(() => engines.use('pandoc', signal, report, success)));
+    const total = gzip.length;
+    assert.deepEqual(
+        report.mock.calls.map((call) => call.arguments[0]),
+        [
+            { label: 'Pandoc', received: 0, total, percent: 0 },
+            { label: 'Pandoc', received: total, total, percent: 100 },
+        ],
+    );
+    server.offline = true;
+    await client().use('pandoc', new AbortController().signal, () => assert.fail('Unexpected download'), success);
+});
+
 test('rejects redirects, extra bytes and altered gzip metadata', async (t) => {
     const { manage, server, folder, gzip } = await fixture(t);
     const asset = server.location;

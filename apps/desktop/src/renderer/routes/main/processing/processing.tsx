@@ -47,6 +47,7 @@ export function ProcessingScreen() {
 
     const convertingFiles = files.filter((f) => f.state === 'converting');
 
+    const download = convertingFiles.find((file) => file.download)?.download;
     const displayingConvertingFiles = convertingFiles.slice(0, MAX_FILES_DISPLAYED);
     const leftoverFilesCount = convertingFiles.length - displayingConvertingFiles.length;
 
@@ -67,7 +68,7 @@ export function ProcessingScreen() {
 
     const overallProgress = totalPossibleProgress === 0 ? 0 : (currentFilesProgress / totalPossibleProgress) * 100;
 
-    const formatedProgress = Math.floor(overallProgress).toFixed(0);
+    const formattedProgress = Math.floor(overallProgress);
 
     const processedFiles = completedFiles + failedFiles.length;
 
@@ -78,7 +79,7 @@ export function ProcessingScreen() {
             }, 1000);
             return () => clearTimeout(timer);
         }
-    }, [allFilesProcessed, formatedProgress]);
+    }, [allFilesProcessed, formattedProgress]);
 
     useEffect(() => {
         if (animationComplete) {
@@ -115,26 +116,40 @@ export function ProcessingScreen() {
 
                 <DecorativeBackground topCloudOffset={-50} />
 
-                <div className="absolute top-[calc(50%-10px)] left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 text-center">
-                    <p className="text-popover-foreground text-[78px] leading-21.5 transition-all">{formatedProgress}%</p>
-                    <p className="text-muted-foreground-softer dark:text-muted-foreground-softer text-base whitespace-pre-wrap">
-                        {processedFiles}/{totalFiles} files
-                    </p>
-                </div>
-
-                <div className="absolute top-[calc(50%+48px)] left-1/2 h-24 -translate-x-1/2 gap-2 text-center">
-                    <div className="flex flex-col gap-0.5">
-                        {displayingConvertingFiles.map((file) => {
-                            return (
-                                <div key={file.id} className="text-muted-foreground-softer dark:text-muted-foreground-softer flex items-center gap-2 text-base">
-                                    <p className="w-34">{truncateFilename(file.name)}</p>
-                                    <p>{Math.floor(file.progress).toFixed(0)}%</p>
-                                </div>
-                            );
-                        })}
-                        {leftoverFilesCount > 0 && <p className="text-muted-foreground-softer/60 text-sm">+{leftoverFilesCount} more</p>}
+                {download ? (
+                    <div className="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2 whitespace-nowrap">
+                        <p className="text-popover-foreground text-[78px] leading-21.5 tabular-nums">{download.percent}%</p>
+                        <output className="text-popover-foreground text-lg font-medium">
+                            {download.percent === 100 ? 'Verifying' : 'Downloading'} {download.label}
+                        </output>
+                        <p className="text-muted-foreground-softer text-base tabular-nums">
+                            {(download.received / 1e6).toFixed(1)} MB of {(download.total / 1e6).toFixed(1)} MB
+                        </p>
                     </div>
-                </div>
+                ) : (
+                    <>
+                        <div className="absolute top-[calc(50%-10px)] left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 text-center">
+                            <p className="text-popover-foreground text-[78px] leading-21.5 transition-all">{formattedProgress}%</p>
+                            <p className="text-muted-foreground-softer dark:text-muted-foreground-softer text-base whitespace-pre-wrap">
+                                {processedFiles}/{totalFiles} files
+                            </p>
+                        </div>
+
+                        <div className="absolute top-[calc(50%+48px)] left-1/2 h-24 -translate-x-1/2 gap-2 text-center">
+                            <div className="flex flex-col gap-0.5">
+                                {displayingConvertingFiles.map((file) => {
+                                    return (
+                                        <div key={file.id} className="text-muted-foreground-softer dark:text-muted-foreground-softer flex items-center gap-2 text-base">
+                                            <p className="w-34">{truncateFilename(file.name)}</p>
+                                            <p>{Math.floor(file.progress).toFixed(0)}%</p>
+                                        </div>
+                                    );
+                                })}
+                                {leftoverFilesCount > 0 && <p className="text-muted-foreground-softer/60 text-sm">+{leftoverFilesCount} more</p>}
+                            </div>
+                        </div>
+                    </>
+                )}
             </div>
         </ScreenWrapper>
     );

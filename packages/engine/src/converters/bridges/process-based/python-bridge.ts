@@ -174,9 +174,10 @@ async function convert(options: ConversionOptions): Promise<ConversionResult> {
     return options.runtime.engines.use<ConversionResult>(
         'geospatial',
         abortSignal,
-        (message) => progress.processing(10, message),
+        (download) => progress.downloading(10, download),
         async (pythonPath) => {
             abortSignal.throwIfAborted();
+            progress.processing(10, 'Starting geospatial conversion...');
             const { process: pythonProcess, promise } = runPythonProcess({
                 runtime: options.runtime,
                 pythonPath,

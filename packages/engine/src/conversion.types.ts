@@ -106,8 +106,16 @@ type BaseConversionProgress = {
     message?: string;
 };
 
+export type EngineDownload = {
+    label: string;
+    received: number;
+    total: number;
+    percent: number;
+};
+
 export type ProcessingConversionProgress = BaseConversionProgress & {
     status: 'processing';
+    download?: EngineDownload;
     progress: number;
 };
 

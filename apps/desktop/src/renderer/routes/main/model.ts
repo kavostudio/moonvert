@@ -21,6 +21,7 @@ import type {
     ConversionRequest,
     DocumentFileFormat,
     EbookFileFormat,
+    EngineDownload,
     FileFormat,
     GeoFileFormat,
     ImageFileFormat,
@@ -76,6 +77,7 @@ export type FileWithMetadata = {
       } & Formats)
     | ({
           state: 'converting';
+          download?: EngineDownload;
           progress: number;
       } & Formats)
     | ({
@@ -277,7 +279,7 @@ sample({
             files: state.files.map((file) => {
                 if (file.state === 'idle') return file;
 
-                return file.state === 'ready' ? { ...file, state: 'converting', progress: 0 } : file;
+                return file.state === 'ready' ? { ...file, state: 'converting', progress: 0, download: undefined } : file;
             }),
         }) satisfies AppState,
     target: $appState,
@@ -313,6 +315,7 @@ sample({
                     return {
                         ...file,
                         state: 'converting',
+                        download: progress.download,
                         progress: progress.progress,
                     } satisfies FileWithMetadata;
                 }
