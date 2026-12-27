@@ -1,4 +1,6 @@
 import { useUnit } from 'effector-react';
+import { supportsImageSettings } from '@moonvert/engine/image-settings';
+import { ImageSettingsDialog } from './image-settings';
 import { Plus } from 'lucide-react';
 import { useCallback, useEffect } from 'react';
 import { DecorativeBackground } from 'renderer/components/decorative-background';
@@ -37,6 +39,7 @@ export function ConfigurationScreen() {
     const isSingleStep = steps.length === 1;
 
     const handleProceed = useCallback(() => {
+        if (document.querySelector('[role="dialog"]')) return;
         if (!canProceed && !isOnSummary) return;
 
         if (!licenseState) return;
@@ -113,16 +116,21 @@ export function ConfigurationScreen() {
                                     <GroupIcon group={currentGroup} />
                                     <p className="text-popover-foreground text-2xl font-bold">{getGroupDisplayName(currentGroup)}</p>
                                 </div>
-                                <FormatCommandSelector
-                                    availableTargets={availableTargets}
-                                    onTargetChange={(format) =>
-                                        $$configuration.setTargetFormat({
-                                            group: currentGroup,
-                                            format,
-                                        })
-                                    }
-                                    targetFormat={selectedFormat || ''}
-                                />
+                                <div className="mt-8 flex items-center gap-2">
+                                    <FormatCommandSelector
+                                        availableTargets={availableTargets}
+                                        onTargetChange={(format) =>
+                                            $$configuration.setTargetFormat({
+                                                group: currentGroup,
+                                                format,
+                                            })
+                                        }
+                                        targetFormat={selectedFormat || ''}
+                                    />
+                                    {currentGroup === 'images' && selectedFormat && supportsImageSettings(selectedFormat) && (
+                                        <ImageSettingsDialog key={selectedFormat} format={selectedFormat} />
+                                    )}
+                                </div>
                             </>
                         )}
                     </div>

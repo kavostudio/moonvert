@@ -1,3 +1,4 @@
+import type { ImageSettings } from '../../../settings/image';
 import { abortable } from '../../../utils/abortable';
 import { type MagickWorkerConversionRequest, MagickWorkerMessageZod } from '../../../workers/magick-worker/magick-worker.types';
 import { readFile, stat } from 'node:fs/promises';
@@ -7,7 +8,7 @@ import type { ImageFileFormat } from '../../../conversion.types';
 import { createProgressReporter } from '../../base/base-converter';
 import type { BridgeConversionOptions, BridgeConversionResult } from '../bridge.types';
 
-type ConversionOptions = BridgeConversionOptions<ImageFileFormat, ImageFileFormat, { quality?: number }>;
+type ConversionOptions = BridgeConversionOptions<ImageFileFormat, ImageFileFormat, { settings?: ImageSettings }>;
 type ConversionResult = BridgeConversionResult<{}, {}>;
 
 type WorkerConversionParams = {
@@ -47,7 +48,7 @@ function runWorkerConversion({ worker, request, logDebug }: WorkerConversionPara
 }
 
 async function convert(options: ConversionOptions): Promise<ConversionResult> {
-    const { sourcePath, targetPath, sourceFormat, targetFormat, quality, onProgress, fileId, abortSignal } = options;
+    const { sourcePath, targetPath, sourceFormat, targetFormat, settings, onProgress, fileId, abortSignal } = options;
     const progress = createProgressReporter(onProgress, fileId);
 
     const inputBuffer = await readFile(sourcePath);
@@ -58,7 +59,7 @@ async function convert(options: ConversionOptions): Promise<ConversionResult> {
         inputBuffer: new Uint8Array(inputBuffer),
         sourceFormat,
         targetFormat,
-        quality,
+        settings,
         outputPath: targetPath,
     };
 

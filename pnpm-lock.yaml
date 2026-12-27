@@ -78,6 +78,9 @@ importers:
             '@tailwindcss/vite':
                 specifier: ^4.1.17
                 version: 4.1.18(vite@7.3.1(@types/node@24.10.4)(jiti@2.6.1)(lightningcss@1.30.2)(tsx@4.21.0))
+            '@tanstack/react-form':
+                specifier: ^1.33.6
+                version: 1.33.6(@types/react@19.2.7)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
             '@types/jsonwebtoken':
                 specifier: ^9.0.10
                 version: 9.0.10
@@ -1746,6 +1749,39 @@ packages:
         resolution: { integrity: sha512-jVA+/UpKL1vRLg6Hkao5jldawNmRo7mQYrZtNHMIVpLfLhDml5nMRUo/8MwoX2vNXvnaXNNMedrMfMugAVX1nA== }
         peerDependencies:
             vite: ^5.2.0 || ^6 || ^7
+
+    '@tanstack/devtools-event-client@0.5.2':
+        resolution: { integrity: sha512-FKOQ6l5f8W7NtV2E+lrzI3cShSP4zYGTjypI1Zf1dQChD0txt6i7/qpdS3q05Fcfqff29VD/WNFPnVO6lvxX4g== }
+        engines: { node: '>=18' }
+
+    '@tanstack/form-core@1.33.6':
+        resolution: { integrity: sha512-kyJN+qYVIxv4dXatQzKkay++NwEDkwS2hmZe80lRGxs4i+AbWKAucbKPndYgwSczbEoZms2VRqNeR+WnM4jucg== }
+
+    '@tanstack/pacer-lite@0.1.1':
+        resolution: { integrity: sha512-y/xtNPNt/YeyoVxE/JCx+T7yjEzpezmbb+toK8DDD1P4m7Kzs5YR956+7OKexG3f8aXgC3rLZl7b1V+yNUSy5w== }
+        engines: { node: '>=18' }
+
+    '@tanstack/react-form@1.33.6':
+        resolution: { integrity: sha512-4JRcQZ0uQrsvkVEd2uZ/d6xIb711Jj/+MQjBLCFpK29xvSIRzz1h6YrA+BsQ+ZjQZNYoOugp1idLmoWpelUSgQ== }
+        peerDependencies:
+            '@tanstack/react-start': '*'
+            react: ^17.0.0 || ^18.0.0 || ^19.0.0
+        peerDependenciesMeta:
+            '@tanstack/react-start':
+                optional: true
+
+    '@tanstack/react-store@0.11.4':
+        resolution: { integrity: sha512-JAQz7LcABVRbxZ6qCd4u/KqDaqBc1qmcOWz7XBTdav1Ib363HQdihCQF1A755nDhoi9VEd6UqZ5thWVKTwIIXw== }
+        peerDependencies:
+            '@types/react': '*'
+            react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+            react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+        peerDependenciesMeta:
+            '@types/react':
+                optional: true
+
+    '@tanstack/store@0.11.3':
+        resolution: { integrity: sha512-/Mt3h2Qe67HmRMc5SJ+8jM2Fp7O4fBbwOlS0ujUvx34KgAvkvdLSHrJatv0PJG5fbvlDsACTawMMY4ptCpVI8w== }
 
     '@turbo/darwin-64@2.11.17':
         resolution: { integrity: sha512-MpAFeWLH3DSXtT/N47Ix8LceqMuFXiPc9PBkRSu7vcx+0rUcQwzWP0SOfhxeceKxcoyT15H4LTxKb8JCwtrE8Q== }
@@ -5759,6 +5795,36 @@ snapshots:
             '@tailwindcss/oxide': 4.1.18
             tailwindcss: 4.1.18
             vite: 7.3.1(@types/node@24.10.4)(jiti@2.6.1)(lightningcss@1.30.2)(tsx@4.21.0)
+
+    '@tanstack/devtools-event-client@0.5.2': {}
+
+    '@tanstack/form-core@1.33.6':
+        dependencies:
+            '@tanstack/devtools-event-client': 0.5.2
+            '@tanstack/pacer-lite': 0.1.1
+            '@tanstack/store': 0.11.3
+
+    '@tanstack/pacer-lite@0.1.1': {}
+
+    '@tanstack/react-form@1.33.6(@types/react@19.2.7)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)':
+        dependencies:
+            '@tanstack/form-core': 1.33.6
+            '@tanstack/react-store': 0.11.4(@types/react@19.2.7)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
+            react: 19.2.3
+        transitivePeerDependencies:
+            - '@types/react'
+            - react-dom
+
+    '@tanstack/react-store@0.11.4(@types/react@19.2.7)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)':
+        dependencies:
+            '@tanstack/store': 0.11.3
+            react: 19.2.3
+            react-dom: 19.2.3(react@19.2.3)
+            use-sync-external-store: 1.6.0(react@19.2.3)
+        optionalDependencies:
+            '@types/react': 19.2.7
+
+    '@tanstack/store@0.11.3': {}
 
     '@turbo/darwin-64@2.11.17':
         optional: true

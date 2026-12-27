@@ -1,3 +1,4 @@
+import type { ImageSettings } from '../../settings/image';
 import z from 'zod';
 
 export type MagickWorkerConversionRequest = {
@@ -5,7 +6,7 @@ export type MagickWorkerConversionRequest = {
     inputBuffer: Uint8Array;
     sourceFormat: string;
     targetFormat: string;
-    quality?: number;
+    settings?: ImageSettings;
     outputPath: string;
 };
 

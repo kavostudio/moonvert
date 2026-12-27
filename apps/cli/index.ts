@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline';
 import { z } from 'zod';
 import { ConversionManager } from '@moonvert/engine/manager';
 import { engineAction, manageEngines, createEngines, resolveEngineStorage, type ConversionRuntime } from '@moonvert/engine/runtime';
+import { imageCapabilities, imageOptions } from '@moonvert/engine/image-settings';
 import { AllowedConversionOptions } from '@moonvert/engine/formats';
 import {
     AudioFileFormatZod,
@@ -25,7 +26,7 @@ const file = z.object({
 });
 const documentFormat = z.union([DocumentFileFormatZod, EbookFileFormatZod]);
 const conversion = z.union([
-    file.extend({ sourceFormat: ImageFileFormatZod, targetFormat: ImageFileFormatZod }),
+    file.extend({ sourceFormat: ImageFileFormatZod, targetFormat: ImageFileFormatZod, imageOptions: imageOptions.optional() }),
     file.extend({ sourceFormat: StructuredFileFormatZod, targetFormat: StructuredFileFormatZod }),
     file.extend({ sourceFormat: AudioFileFormatZod, targetFormat: AudioFileFormatZod }),
     file.extend({ sourceFormat: VideoFileFormatZod, targetFormat: VideoFileFormatZod }),
@@ -124,7 +125,7 @@ if (process.argv[2] === 'engines') {
         process.exitCode = 1;
     }
 } else if (process.argv[2] === 'formats') {
-    send(AllowedConversionOptions);
+    send(process.argv[3] === '--image-settings' ? imageCapabilities : AllowedConversionOptions);
 } else if (process.argv[2] === 'convert') {
     try {
         await convert();
@@ -133,6 +134,6 @@ if (process.argv[2] === 'engines') {
         process.exitCode = 1;
     }
 } else {
-    console.error('Usage: moonvert formats | convert [--download-engines] < batch.json | engines [list|install|repair|remove|cleanup] [pandoc|geospatial]');
+    console.error('Usage: moonvert formats [--image-settings] | convert [--download-engines] < batch.json | engines [list|install|repair|remove|cleanup] [pandoc|geospatial]');
     process.exitCode = 1;
 }

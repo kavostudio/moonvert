@@ -44,6 +44,7 @@
         "@radix-ui/react-slot": "^1.2.4",
         "@tailwindcss/vite": "^4.1.17",
         "@types/jsonwebtoken": "^9.0.10",
+        "@tanstack/react-form": "^1.33.6",
         "@types/react": "^19.2.7",
         "@types/react-dom": "^19.2.3",
         "@types/semver": "^7.7.1",

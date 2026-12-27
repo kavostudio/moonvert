@@ -1,13 +1,7 @@
-import { stat } from 'fs/promises';
-import type { ImageConversionOptions, ImageConversionRequest } from '../../conversion.types';
+import { parseImageOptions } from '../../settings/image';
+import type { ImageConversionRequest } from '../../conversion.types';
 import { type ConverterFunction, createProgressReporter, generateSuggestedFileName, prepareOutputPath } from '../base/base-converter';
 import { $$magickBridge } from '../bridges/worker-based/magick-bridge';
-
-const defaultOptions: ImageConversionOptions = {
-    quality: 100,
-    progressive: true,
-    lossless: false,
-};
 
 const convert: ConverterFunction<ImageConversionRequest> = async (request, onProgress, abortSignal, runtime) => {
     const { fileId, sourcePath, sourceFormat, targetFormat, imageOptions } = request;
@@ -23,40 +17,40 @@ const convert: ConverterFunction<ImageConversionRequest> = async (request, onPro
 
     progress.processing(0, 'Starting image conversion...');
 
-    const options = { ...defaultOptions, ...imageOptions };
+    const settings = imageOptions === undefined ? undefined : parseImageOptions(targetFormat, imageOptions);
     const outputPath = await prepareOutputPath(sourcePath, targetFormat, runtime.outputDirectory);
 
     progress.processing(25, 'Processing with ImageMagick...');
 
     try {
-        await $$magickBridge.convert({
+        const result = await $$magickBridge.convert({
             sourcePath,
             targetPath: outputPath,
             sourceFormat,
             targetFormat,
-            quality: options.quality,
+            settings,
             onProgress,
             fileId,
             abortSignal,
             runtime,
         });
 
+        if (!result.success) return { fileId, success: false, error: result.error };
         progress.processing(75, 'Finalizing conversion...');
 
-        const stats = await stat(outputPath);
         const suggestedFileName = generateSuggestedFileName(sourcePath, targetFormat);
 
         progress.complete({
             tempPath: outputPath,
             suggestedFileName,
-            fileSize: stats.size,
+            fileSize: result.fileSize,
         });
 
         return {
             fileId,
             success: true,
             suggestedFileName,
-            fileSize: stats.size,
+            fileSize: result.fileSize,
             tempPath: outputPath,
             message: `Converted to ${targetFormat.toUpperCase()}`,
         };
