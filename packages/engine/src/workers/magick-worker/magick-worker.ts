@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { parentPort } from 'node:worker_threads';
-import { ImageMagick, initializeImageMagick, MagickFormat, Interlace } from '@imagemagick/magick-wasm';
+import { ImageMagick, initializeImageMagick, MagickFormat, Interlace, type IMagickImage } from '@imagemagick/magick-wasm';
 import { readFileSync } from 'node:fs';
 import type { MagickWorkerConversionRequest, MagickWorkerConversionResponse } from './magick-worker.types';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -28,6 +28,27 @@ function getFormatEnum(format: string): MagickFormat {
     return formatMap[format.toLowerCase()] || MagickFormat.Png;
 }
 
+function encodeToSize(image: IMagickImage, format: MagickFormat, maxBytes: number) {
+    let best: Uint8Array | undefined;
+    let low = 1;
+    let high = 100;
+    // Search quality without resizing. Copy only successful candidates out of WASM memory.
+    while (low <= high) {
+        const quality = Math.floor((low + high) / 2);
+        image.quality = quality;
+        image.write(format, (bytes) => {
+            if (bytes.length <= maxBytes) {
+                best = new Uint8Array(bytes);
+                low = quality + 1;
+            } else {
+                high = quality - 1;
+            }
+        });
+    }
+    if (!best) throw new Error('Could not reach the target size. Try a larger limit or smaller dimensions.');
+    return best;
+}
+
 async function convertImage(request: MagickWorkerConversionRequest): Promise<MagickWorkerConversionResponse> {
     try {
         await ensureInitialized();
@@ -38,6 +59,18 @@ async function convertImage(request: MagickWorkerConversionRequest): Promise<Mag
 
         ImageMagick.read(inputBuffer, (image) => {
             const { encoding, resize, stripMetadata, progressive } = settings ?? {};
+            const format = getFormatEnum(targetFormat);
+            const canReuseOriginal =
+                encoding &&
+                !resize &&
+                !stripMetadata &&
+                image.format === format &&
+                (progressive === undefined || (progressive ? image.interlace === Interlace.Plane : image.interlace === Interlace.NoInterlace)) &&
+                !(targetFormat === 'webp' && encoding.mode === 'lossless');
+            if (canReuseOriginal && encoding.mode === 'targetSize' && inputBuffer.length <= encoding.maxBytes) {
+                outputBuffer = inputBuffer;
+                return;
+            }
             if (resize || stripMetadata) image.autoOrient();
             if (resize) {
                 const { width, height } = image;
@@ -53,11 +86,17 @@ async function convertImage(request: MagickWorkerConversionRequest): Promise<Mag
             image.quality = encoding?.mode === 'quality' ? encoding.quality : 100;
             if (progressive !== undefined) image.settings.interlace = progressive ? Interlace.Plane : Interlace.NoInterlace;
             if (targetFormat === 'webp' && encoding) image.settings.setDefine(MagickFormat.WebP, 'lossless', encoding.mode === 'lossless');
+            if (encoding?.mode === 'targetSize') {
+                outputBuffer = encodeToSize(image, format, encoding.maxBytes);
+                return;
+            }
+            if (canReuseOriginal) outputBuffer = inputBuffer;
+
             function keepSmallest(data: Uint8Array) {
                 if (!outputBuffer || data.length < outputBuffer.length) outputBuffer = new Uint8Array(data);
             }
 
-            image.write(getFormatEnum(targetFormat), keepSmallest);
+            image.write(format, keepSmallest);
             if (targetFormat === 'png' && encoding?.mode === 'lossless') {
                 // Try zlib's default strategy alongside ImageMagick's filtered strategy.
                 image.settings.setDefine(MagickFormat.Png, 'compression-level', 9);

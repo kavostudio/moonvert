@@ -81,6 +81,8 @@ Run `moonvert formats --image-settings` to see which controls each output suppor
 
 JPEG, PNG and WebP support same-format processing. Resizing preserves proportions and never enlarges the source. Use `width` or `height` with `pixels`, `percentage` with `value` (1–100), or `fit` with both dimensions. JPEG and WebP accept quality from 1 to 100. Use `{"mode":"lossless"}` for WebP lossless encoding or maximum PNG compression. Omit `imageOptions` to keep the default conversion.
 
+For JPEG or WebP, use `"encoding": {"mode":"targetSize","maxBytes":500000}` for a 500 KB limit per image. Moonvert searches quality levels without changing dimensions unless you request a resize. If no tested quality fits, the file fails without exporting an oversized result. Same-format compression can keep the original bytes when they are smaller and no other requested change is needed.
+
 ### Verification
 
 - **Documentation** — Check relative links and run Prettier on edited files with `--check`.

@@ -11,7 +11,13 @@ export const imageResize = z.discriminatedUnion('mode', [
 const quality = z.number().int().min(1).max(100);
 export const imageOptions = z
     .strictObject({
-        encoding: z.discriminatedUnion('mode', [z.strictObject({ mode: z.literal('quality'), quality }), z.strictObject({ mode: z.literal('lossless') })]).optional(),
+        encoding: z
+            .discriminatedUnion('mode', [
+                z.strictObject({ mode: z.literal('quality'), quality }),
+                z.strictObject({ mode: z.literal('lossless') }),
+                z.strictObject({ mode: z.literal('targetSize'), maxBytes: z.number().int().positive() }),
+            ])
+            .optional(),
         resize: imageResize.optional(),
         stripMetadata: z.boolean().optional(),
         progressive: z.boolean().optional(),
@@ -25,12 +31,12 @@ export type ImageConversionOptions = z.infer<typeof imageOptions>;
 export type ImageResize = z.infer<typeof imageResize>;
 
 const transforms = { resize: ['width', 'height', 'percentage', 'fit'], stripMetadata: true };
-const jpeg = { ...transforms, quality: true, lossless: false, progressive: true };
+const jpeg = { ...transforms, quality: true, targetSize: true, lossless: false, progressive: true };
 export const imageCapabilities = {
     jpg: jpeg,
     jpeg,
-    png: { ...transforms, quality: false, lossless: true, progressive: false },
-    webp: { ...transforms, quality: true, lossless: true, progressive: false },
+    png: { ...transforms, quality: false, targetSize: false, lossless: true, progressive: false },
+    webp: { ...transforms, quality: true, targetSize: true, lossless: true, progressive: false },
 };
 export type ImageTarget = keyof typeof imageCapabilities;
 
