@@ -1,3 +1,4 @@
+import type { VideoOptions } from './settings/video';
 import type { ImageConversionOptions } from './settings/image';
 export type { ImageConversionOptions } from './settings/image';
 import z from 'zod';
@@ -71,7 +72,7 @@ export type DocumentConversionRequest = GenericConversionRequest<
     DocumentFileFormat | EbookFileFormat
 >;
 
-export type VideoConversionRequest = GenericConversionRequest<{}, VideoFileFormat>;
+export type VideoConversionRequest = GenericConversionRequest<{ videoOptions?: VideoOptions }, VideoFileFormat>;
 
 export type AudioConversionOptions = {
     bitrate?: number; // e.g., 128, 192, 256, 320 (kbps)

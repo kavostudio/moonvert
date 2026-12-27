@@ -42,6 +42,14 @@ sample({
     target: $$main.imageOptionsChanged,
 });
 
+sample({
+    clock: [initialize, setTargetFormat],
+    source: $configState,
+    filter: (state, selection) => !selection || (selection.group === 'videos' && selection.format !== state.selectedTargetFormats.videos),
+    fn: () => null,
+    target: $$main.videoOptionsChanged,
+});
+
 const $groupedFiles = $$main.$appState.map((state) => groupFilesByType(state.files));
 
 const $canProceedToNextStep = combine($configState, $groupedFiles, (configState, groupedFiles) => {

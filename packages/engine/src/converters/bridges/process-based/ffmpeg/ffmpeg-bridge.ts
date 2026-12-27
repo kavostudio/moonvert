@@ -1,3 +1,4 @@
+import type { VideoOptions } from '../../../../settings/video';
 import { abortable } from '../../../../utils/abortable';
 import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
@@ -6,7 +7,7 @@ import { createProgressReporter } from '../../../base/base-converter';
 import type { BridgeConversionOptions, BridgeConversionResult } from '../../bridge.types';
 import { buildAudioArgs, buildVideoArgs } from './ffmpeg-args';
 
-type ConversionOptions = BridgeConversionOptions<VideoFileFormat, VideoFileFormat>;
+type ConversionOptions = BridgeConversionOptions<VideoFileFormat, VideoFileFormat, { videoOptions?: VideoOptions }>;
 type ConversionResult = BridgeConversionResult<{}, {}>;
 
 type AudioConversionOptions = BridgeConversionOptions<AudioFileFormat, AudioFileFormat, { audioOptions?: Partial<AudioOptions> }>;
@@ -164,7 +165,7 @@ async function runFfmpeg(options: RunFfmpegOptions): Promise<ConversionResult> {
 
 async function convert(options: ConversionOptions): Promise<ConversionResult> {
     const { sourcePath, targetPath, targetFormat, onProgress, fileId, abortSignal } = options;
-    const args = buildVideoArgs(sourcePath, targetPath, targetFormat, options.runtime.videoEncoder);
+    const args = buildVideoArgs(sourcePath, targetPath, targetFormat, options.runtime.videoEncoder, options.videoOptions);
     return runFfmpeg({ runtime: options.runtime, args, sourcePath, targetPath, fileId, onProgress, abortSignal, mediaType: 'video' });
 }
 

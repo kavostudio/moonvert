@@ -1,4 +1,4 @@
-import { isConvertableImageFormat } from '@moonvert/engine/formats';
+import { isConvertableImageFormat, isConvertableVideoFormat } from '@moonvert/engine/formats';
 import { useState } from 'react';
 import { useUnit } from 'effector-react';
 import { FolderCheck, ArrowLeft, Plus } from 'lucide-react';
@@ -16,7 +16,7 @@ function formatBytes(bytes: number, base = 1024): string {
     return `${parseFloat((bytes / base ** i).toFixed(2))} ${sizes[i]}`;
 }
 
-function describeImageSizes(original: number, converted: number) {
+function describeMediaSizes(original: number, converted: number) {
     // Match the decimal KB limit used for uploads.
     const sizes = `${formatBytes(original, 1000)} → ${formatBytes(converted, 1000)}`;
     if (original === converted) return `${sizes} · Unchanged`;
@@ -34,7 +34,7 @@ export function CompleteScreen() {
 
     const totalSizeBytes = completedFiles.reduce((sum, file) => sum + file.convertedSize, 0);
     const originalSize = completedFiles.reduce((sum, file) => sum + file.size, 0);
-    const compareSizes = originalSize > 0 && completedFiles.every((file) => isConvertableImageFormat(file.format));
+    const compareSizes = originalSize > 0 && completedFiles.every((file) => isConvertableImageFormat(file.format) || isConvertableVideoFormat(file.format));
 
     const handleCopy = async () => {
         const filesToCopy = completedFiles.map((f) => ({
@@ -109,7 +109,7 @@ export function CompleteScreen() {
                     </div>
 
                     <h2 className="text-popover-foreground mb-0.5 text-lg font-medium">Converted files</h2>
-                    <p className="text-muted-foreground-softer mb-9 text-base">{compareSizes ? describeImageSizes(originalSize, totalSizeBytes) : formatBytes(totalSizeBytes)}</p>
+                    <p className="text-muted-foreground-softer mb-9 text-base">{compareSizes ? describeMediaSizes(originalSize, totalSizeBytes) : formatBytes(totalSizeBytes)}</p>
 
                     {completedFiles.length > 0 && (
                         <div className="flex items-center gap-3">

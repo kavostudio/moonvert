@@ -1,3 +1,4 @@
+import { supportsVideoSettings, videoOptions } from '../../settings/video';
 import type { VideoConversionRequest } from '../../conversion.types';
 import { type ConverterFunction, createProgressReporter, generateSuggestedFileName, prepareOutputPath } from '../base/base-converter';
 import { $$ffmpegBridge } from '../bridges/process-based/ffmpeg/ffmpeg-bridge';
@@ -16,11 +17,19 @@ const convert: ConverterFunction<VideoConversionRequest> = async (request, onPro
 
     progress.processing(0, 'Starting video conversion...');
 
+    const settings = videoOptions.optional().safeParse(request.videoOptions);
+    if (!settings.success || (settings.data && !supportsVideoSettings(targetFormat))) {
+        const error = !settings.success ? 'Invalid video settings.' : 'Video settings require MP4 or MOV output.';
+        progress.failed(error);
+        return { fileId, success: false, error };
+    }
+
     const outputPath = await prepareOutputPath(sourcePath, targetFormat, runtime.outputDirectory);
 
     const result = await $$ffmpegBridge.convert({
         sourcePath,
         targetPath: outputPath,
+        videoOptions: settings.data,
         sourceFormat,
         targetFormat,
         onProgress,

@@ -1,8 +1,10 @@
+import { ConversionManager } from '@moonvert/engine/manager';
+import { createEngines } from '@moonvert/engine/runtime';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { z } from 'zod';
 
@@ -106,4 +108,66 @@ test('modular builds isolate missing engines and verify installed copies offline
     }
     const results = convert(0);
     for (const result of results) assert.ok(result.success && (await stat(result.tempPath)).size > 0);
+});
+
+test('software video encoding preserves duration, respects portrait bounds and removes audio on request', async (t) => {
+    const outputDirectory = await mkdtemp(join(tmpdir(), 'moonvert-video-'));
+    t.after(() => rm(outputDirectory, { recursive: true, force: true }));
+    const ffmpegPath = resolve('../../dist/standalone/ffmpeg/darwin-arm64/ffmpeg');
+    const sourcePath = join(outputDirectory, 'clip.mov');
+    execFileSync(ffmpegPath, [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc2=size=540x960:rate=30',
+        '-f',
+        'lavfi',
+        '-i',
+        'sine=duration=1',
+        '-t',
+        '1',
+        '-c:v',
+        'libx264',
+        '-c:a',
+        'aac',
+        sourcePath,
+    ]);
+    const original = await readFile(sourcePath);
+    const job = { sourcePath, sourceFormat: 'mov', targetFormat: 'mov' } as const;
+    const results = await new ConversionManager().convertBatch(
+        [
+            { ...job, fileId: 'muted', videoOptions: { quality: 'smallest', frameRate: 24, resolution: 480, removeAudio: true } },
+            { ...job, fileId: 'kept', targetFormat: 'mp4', videoOptions: { quality: 'maximum', resolution: 2160 } },
+            { ...job, fileId: 'default', targetFormat: 'mp4' },
+        ],
+        {
+            runtime: {
+                outputDirectory,
+                workerDirectory: outputDirectory,
+                ffmpegPath,
+                videoEncoder: 'software',
+                scriptPath: null,
+                engines: createEngines({ pandoc: { kind: 'system', command: 'pandoc' }, geospatial: { kind: 'system', command: 'python3' } }),
+                logDebug: () => {},
+            },
+            onProgress: () => {},
+        },
+    );
+    for (const result of results) {
+        assert.ok(result.success && result.tempPath);
+        const info = spawnSync(ffmpegPath, ['-hide_banner', '-i', result.tempPath, '-f', 'null', '-'], { encoding: 'utf8' });
+        assert.equal(info.status, 0, info.stderr);
+        const input = info.stderr.split('Stream mapping:')[0];
+        if (result.fileId === 'muted') {
+            assert.match(input, /480x\d+.*24 fps/);
+            assert.match(input, /Duration: 00:00:01\.00/);
+            assert.doesNotMatch(input, /Audio:/);
+        } else {
+            assert.match(input, /540x960.*30 fps/);
+            assert.match(input, /Audio: aac/);
+        }
+    }
+    assert.deepEqual(await readFile(sourcePath), original);
 });

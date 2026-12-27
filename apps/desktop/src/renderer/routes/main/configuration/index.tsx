@@ -1,5 +1,7 @@
 import { useUnit } from 'effector-react';
 import { supportsImageSettings } from '@moonvert/engine/image-settings';
+import { supportsVideoSettings } from '@moonvert/engine/video-settings';
+import { VideoSettingsDialog } from './video-settings';
 import { ImageSettingsDialog } from './image-settings';
 import { Plus } from 'lucide-react';
 import { useCallback, useEffect } from 'react';
@@ -127,6 +129,9 @@ export function ConfigurationScreen() {
                                         }
                                         targetFormat={selectedFormat || ''}
                                     />
+                                    {currentGroup === 'videos' && selectedFormat && supportsVideoSettings(selectedFormat) && (
+                                        <VideoSettingsDialog key={selectedFormat} format={selectedFormat} />
+                                    )}
                                     {currentGroup === 'images' && selectedFormat && supportsImageSettings(selectedFormat) && (
                                         <ImageSettingsDialog key={selectedFormat} format={selectedFormat} />
                                     )}
