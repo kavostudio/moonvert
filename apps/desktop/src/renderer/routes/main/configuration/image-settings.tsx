@@ -43,15 +43,14 @@ const imageDraft = z.object({
 function ImageForm({ format, options, close }: { format: ImageTarget; options: ImageConversionOptions | null; close: () => void }) {
     const save = useUnit($$main.imageOptionsChanged);
     const capabilities = imageCapabilities[format];
-    const defaultValues: z.infer<typeof imageDraft> = {
-        quality: options?.encoding?.mode === 'quality' ? options.encoding.quality : 100,
-        lossless: options?.encoding?.mode === 'lossless',
-        resize: options?.resize,
-        stripMetadata: options?.stripMetadata ?? false,
-        progressive: options?.progressive ?? false,
-    };
     const form = useForm({
-        defaultValues,
+        defaultValues: {
+            quality: options?.encoding?.mode === 'quality' ? options.encoding.quality : 100,
+            lossless: options?.encoding?.mode === 'lossless',
+            ...(options?.resize && { resize: options.resize }),
+            stripMetadata: options?.stripMetadata ?? false,
+            progressive: options?.progressive ?? false,
+        } satisfies z.infer<typeof imageDraft>,
         validators: { onSubmit: imageDraft },
         onSubmit: ({ value }) => {
             save({

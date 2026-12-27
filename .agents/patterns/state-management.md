@@ -10,4 +10,6 @@ For batch changes, trace progress by file ID. Check mixed success and failure, c
 
 Use TanStack Form for editable drafts. Initialize `useForm` from the last applied values, validate with Zod and reuse engine schemas for conversion constraints. Keep draft-only fields local and map them to the engine request in `onSubmit`. Send the validated result through one Effector event.
 
+Declare single-use defaults inline in `useForm` with `defaultValues: { ... } satisfies z.infer<typeof draftSchema>`.
+
 See [image settings](../../apps/desktop/src/renderer/routes/main/configuration/image-settings.tsx). Check that closing discards edits, reopening restores applied values and hidden controls cannot affect the request.
