@@ -58,7 +58,7 @@ function VideoForm({ format, options, close }: { format: VideoTarget; options: V
                 fallback="Original"
                 choices={capabilities.frameRate}
                 value={frameRate}
-                describe={(rate) => `${rate} fps`}
+                describe={(rate) => `Up to ${rate} fps`}
                 onChange={(value) => form.setFieldValue('frameRate', value)}
             />
             <label className="border-border-muted flex items-center gap-2 border-y py-4">

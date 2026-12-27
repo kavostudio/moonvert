@@ -165,7 +165,7 @@ async function runFfmpeg(options: RunFfmpegOptions): Promise<ConversionResult> {
 
 async function convert(options: ConversionOptions): Promise<ConversionResult> {
     const { sourcePath, targetPath, targetFormat, onProgress, fileId, abortSignal } = options;
-    const args = buildVideoArgs(sourcePath, targetPath, targetFormat, options.runtime.videoEncoder, options.videoOptions);
+    const args = buildVideoArgs(sourcePath, targetPath, options.sourceFormat, targetFormat, options.runtime.videoEncoder, options.videoOptions);
     return runFfmpeg({ runtime: options.runtime, args, sourcePath, targetPath, fileId, onProgress, abortSignal, mediaType: 'video' });
 }
 

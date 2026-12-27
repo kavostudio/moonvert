@@ -85,7 +85,7 @@ For JPEG or WebP, use `"encoding": {"mode":"targetSize","maxBytes":500000}` for 
 
 ### Video settings
 
-Run `moonvert formats --video-settings` for supported output formats and values. For MP4 or MOV, including same-format conversion, add `"videoOptions": {"quality":"balanced","resolution":720,"frameRate":30,"removeAudio":true}` to a conversion. All fields are optional. Resolution sets a maximum without enlarging smaller clips. Frame rate sets a fixed output rate. Omit settings to use the existing encoder defaults and keep audio.
+Run `moonvert formats --video-settings` for supported output formats and values. For MP4 or MOV, including same-format conversion, add `"videoOptions": {"quality":"balanced","resolution":720,"frameRate":30,"removeAudio":true}` to a conversion. All fields are optional. Resolution sets a maximum without enlarging smaller clips. Frame rate caps the output at the selected rate. When removing audio is the only change and the format stays the same, Moonvert copies the encoded video stream. Omit settings to use the existing encoder defaults and keep audio.
 
 ### Verification
 

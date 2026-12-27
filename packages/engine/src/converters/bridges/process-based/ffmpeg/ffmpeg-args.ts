@@ -148,6 +148,7 @@ function resolutionFilter(height: NonNullable<VideoOptions['resolution']>) {
 export function buildVideoArgs(
     sourcePath: string,
     targetPath: string,
+    sourceFormat: VideoFileFormat,
     targetFormat: VideoFileFormat,
     encoder: ConversionRuntime['videoEncoder'],
     options?: VideoOptions,
@@ -169,11 +170,14 @@ export function buildVideoArgs(
     if (options?.removeAudio) args.push('-an');
     else args.push('-map', '0:a?');
     const filters = [];
-    if (options?.frameRate) filters.push(`fps=${options.frameRate}`);
+    if (options?.frameRate) filters.push(`fps='if(gt(source_fps,0),min(source_fps,${options.frameRate}),${options.frameRate})'`);
     if (options?.resolution) filters.push(resolutionFilter(options.resolution));
     if (filters.length) args.push('-vf', filters.join(','));
 
-    if (useHardwareAccel && preset.hwAccel) {
+    const muteOnly = options?.removeAudio && sourceFormat === targetFormat && !quality && filters.length === 0;
+    if (muteOnly) {
+        args.push('-c:v', 'copy');
+    } else if (useHardwareAccel && preset.hwAccel) {
         args.push('-c:v', preset.hwAccel.videoCodec);
         if (quality) args.push('-q:v', String(quality.videoToolbox));
         else args.push('-b:v', preset.hwAccel.bitrate);

@@ -138,8 +138,9 @@ test('software video encoding preserves duration, respects portrait bounds and r
     const job = { sourcePath, sourceFormat: 'mov', targetFormat: 'mov' } as const;
     const results = await new ConversionManager().convertBatch(
         [
+            { ...job, fileId: 'copy', videoOptions: { removeAudio: true } },
             { ...job, fileId: 'muted', videoOptions: { quality: 'smallest', frameRate: 24, resolution: 480, removeAudio: true } },
-            { ...job, fileId: 'kept', targetFormat: 'mp4', videoOptions: { quality: 'maximum', resolution: 2160 } },
+            { ...job, fileId: 'kept', targetFormat: 'mp4', videoOptions: { quality: 'maximum', resolution: 2160, frameRate: 60 } },
             { ...job, fileId: 'default', targetFormat: 'mp4' },
         ],
         {
@@ -160,7 +161,11 @@ test('software video encoding preserves duration, respects portrait bounds and r
         const info = spawnSync(ffmpegPath, ['-hide_banner', '-i', result.tempPath, '-f', 'null', '-'], { encoding: 'utf8' });
         assert.equal(info.status, 0, info.stderr);
         const input = info.stderr.split('Stream mapping:')[0];
-        if (result.fileId === 'muted') {
+        if (result.fileId === 'copy') {
+            assert.doesNotMatch(input, /Audio:/);
+            const videoHash = (path: string) => execFileSync(ffmpegPath, ['-v', 'error', '-i', path, '-map', '0:v:0', '-c:v', 'copy', '-f', 'hash', '-'], { encoding: 'utf8' });
+            assert.equal(videoHash(result.tempPath), videoHash(sourcePath));
+        } else if (result.fileId === 'muted') {
             assert.match(input, /480x\d+.*24 fps/);
             assert.match(input, /Duration: 00:00:01\.00/);
             assert.doesNotMatch(input, /Audio:/);
