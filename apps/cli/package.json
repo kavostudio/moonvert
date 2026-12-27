@@ -4,7 +4,7 @@
     "scripts": {
         "compile": "vite build",
         "build": "bash ../../scripts/build-cli-darwin.sh",
-        "test:cli": "tsx --test cli.test.ts",
+        "test:cli": "tsx --test cli.test.ts engines.test.ts",
         "test": "pnpm test:cli && tsx --test standalone.test.ts",
         "typecheck": "tsc --noEmit"
     },

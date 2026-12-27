@@ -7,6 +7,7 @@ import type {
     ConversionProgress,
     ConversionRequest,
     ConversionResult,
+    EngineDownload,
     FailedConversionProgress,
     FileFormat,
     ProcessingConversionProgress,
@@ -60,6 +61,7 @@ export const createConversionProgress = {
 
 type ProgressReporter = {
     failed(error: string): void;
+    downloading(progress: number, download: EngineDownload): void;
     processing: (progress: number, message?: string) => void;
     complete(params: { tempPath: string; suggestedFileName: string; fileSize: number }): void;
 };
@@ -68,6 +70,9 @@ export function createProgressReporter(onProgress: (progress: ConversionProgress
     return {
         failed: (error) => {
             onProgress(createConversionProgress.failed({ fileId, error }));
+        },
+        downloading: (progress, download) => {
+            onProgress({ fileId, status: 'processing', progress, download, message: `Downloading ${download.label} (${download.percent}%)` });
         },
         processing: (progress, message) => {
             onProgress(createConversionProgress.processing({ fileId, progress, message }));

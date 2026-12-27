@@ -53,7 +53,7 @@ build ffmpeg --enable-libdav1d --disable-autodetect --disable-doc --disable-debu
   --pkg-config-flags=--static --extra-cflags="$CPPFLAGS" --extra-ldflags="$LDFLAGS"
 
 binary="$prefix/bin/ffmpeg"
-lipo -verify_arch arm64 "$binary"
+lipo "$binary" -verify_arch arm64
 libraries=$(otool -L "$binary")
 if echo "$libraries" | tail -n +2 | grep -Ev '^[[:space:]]+/(usr/lib|System/Library)/'; then
   echo "Unexpected external dependency" >&2

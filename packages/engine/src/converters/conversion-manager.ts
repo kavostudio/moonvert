@@ -1,3 +1,4 @@
+import { DownloadDeclined } from './installed-engine';
 import { availableParallelism } from 'node:os';
 import pLimit from 'p-limit';
 import type { BatchConversionProgress, ConversionProgress, ConversionRequest, ConversionResult } from '../conversion.types';
@@ -27,10 +28,10 @@ export class ConversionManager {
 
         async function run(request: ConversionRequest): Promise<ConversionResult> {
             const { fileId, sourceFormat, targetFormat } = request;
-            function fail(error: string): ConversionResult {
+            function fail(error: string, reason?: 'download-declined'): ConversionResult {
                 counts.failed++;
-                report(createConversionProgress.failed({ fileId, error }));
-                return { fileId, success: false, error };
+                report({ ...createConversionProgress.failed({ fileId, error }), reason });
+                return { fileId, success: false, error, reason };
             }
 
             if (signal.aborted) return fail(getAbortErrorMessage(signal));
@@ -50,6 +51,7 @@ export class ConversionManager {
                 );
             } catch (error) {
                 if (signal.aborted) return fail(getAbortErrorMessage(signal));
+                if (error instanceof DownloadDeclined) return fail(error.message, 'download-declined');
                 return fail(error instanceof Error ? error.message : 'Conversion error');
             }
             if (signal.aborted) return fail(getAbortErrorMessage(signal));

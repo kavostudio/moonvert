@@ -106,8 +106,16 @@ type BaseConversionProgress = {
     message?: string;
 };
 
+export type EngineDownload = {
+    label: string;
+    received: number;
+    total: number;
+    percent: number;
+};
+
 export type ProcessingConversionProgress = BaseConversionProgress & {
     status: 'processing';
+    download?: EngineDownload;
     progress: number;
 };
 
@@ -121,6 +129,7 @@ export type CompletedConversionProgress = BaseConversionProgress & {
 
 export type FailedConversionProgress = BaseConversionProgress & {
     status: 'failed';
+    reason?: 'download-declined';
     progress: number;
     error: string;
 };
@@ -140,6 +149,7 @@ export type ConversionResult = {
       }
     | {
           success: false;
+          reason?: 'download-declined';
           error?: string;
       }
 );

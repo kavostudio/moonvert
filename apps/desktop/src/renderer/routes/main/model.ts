@@ -21,6 +21,7 @@ import type {
     ConversionRequest,
     DocumentFileFormat,
     EbookFileFormat,
+    EngineDownload,
     FileFormat,
     GeoFileFormat,
     ImageFileFormat,
@@ -88,6 +89,7 @@ export type FileWithMetadata = {
       } & Formats)
     | ({
           state: 'failed';
+          declined?: boolean;
           message: string;
       } & Formats)
 );
@@ -114,6 +116,7 @@ const updateFileTargetFormat = createEvent<{ fileId: string; targetFormat: FileF
 const startConversion = createEvent();
 
 const cancelAllConversions = createEvent();
+const downloadsDeclined = createEvent();
 
 const updateFileProgress = createEvent<{
     fileId: string;
@@ -175,13 +178,6 @@ const convertFx = createEffect(async () => {
         .filter((conversion): conversion is ConversionRequest => conversion !== null);
 
     return await window.App.conversion.convertBatch({ conversions });
-});
-
-sample({
-    clock: convertFx.doneData,
-    fn: (result) => {
-        return result;
-    },
 });
 
 const $appState = createStore<AppState>({
@@ -285,7 +281,7 @@ sample({
 
 sample({
     source: $appState,
-    clock: cancelAllConversions,
+    clock: [cancelAllConversions, downloadsDeclined],
     fn: (state) => ({
         ...state,
         currentScreen: Screens.Configuration,
@@ -332,6 +328,7 @@ sample({
                     return {
                         ...file,
                         state: 'failed',
+                        declined: progress.reason === 'download-declined',
                         message: progress.error ?? 'Conversion failed',
                     } satisfies FileWithMetadata;
                 }
@@ -406,8 +403,26 @@ if (typeof window !== 'undefined' && window.App?.file?.onFileOpenedWith) {
     });
 }
 
+const $download = createStore<(EngineDownload & { fileId: string }) | null>(null)
+    .on(updateFileProgress, (active, { fileId, progress }) => {
+        if (progress.status === 'processing' && progress.download) return { ...progress.download, fileId };
+        return active?.fileId === fileId ? null : active;
+    })
+    .reset(startConversion, cancelAllConversions, resetWizard, downloadsDeclined, convertFx.finally);
+
+function allDeclined(files: FileWithMetadata[]) {
+    return files.length > 0 && files.every((file) => file.state === 'failed' && file.declined);
+}
+
+sample({
+    clock: $appState.updates,
+    filter: (state) => state.currentScreen === Screens.Processing && allDeclined(state.files),
+    fn: () => undefined,
+    target: downloadsDeclined,
+});
+
 const $allFilesProcessed = createStore<boolean>(false).on([$appState.map((state) => state.files).updates], (_, files) => {
-    if (files.length === 0) return false;
+    if (files.length === 0 || allDeclined(files)) return false;
 
     return files.every((file) => file.state === 'completed' || file.state === 'failed');
 });
@@ -431,6 +446,7 @@ sample({
 
 export const $$main = {
     $appState,
+    $download,
     $allFilesProcessed,
 
     mounted,

@@ -1,0 +1,36 @@
+name: Publish optional engines
+
+on: workflow_dispatch
+
+permissions:
+    contents: write
+    actions: read
+    attestations: read
+
+jobs:
+    publish:
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/v2.0.0'
+        runs-on: macos-26
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - name: Fetch attested Apple Silicon binaries
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: bash scripts/native-bundle.sh
+            - name: Publish engine assets separately from app releases
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  ENGINE_TAG=$(dist/node/darwin-arm64/node scripts/package-engines.cjs)
+                  status=$(dist/node/darwin-arm64/node scripts/verify-engine-release.cjs dist/distribution/engines.json --allow-missing)
+                  if [[ "$status" != missing ]]; then
+                    echo "$status"
+                    exit 0
+                  fi
+                  gh release create "$ENGINE_TAG" dist/distribution/*.gz \
+                    --target "$GITHUB_SHA" --prerelease \
+                    --title "Optional engines for Apple Silicon ($ENGINE_TAG)" \
+                    --notes "Pandoc and geospatial conversion engines for Moonvert. These files are downloaded by the app."
+                  dist/node/darwin-arm64/node scripts/verify-engine-release.cjs dist/distribution/engines.json

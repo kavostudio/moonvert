@@ -1,6 +1,7 @@
 import { type BrowserWindow, ipcMain } from 'electron';
 import type { BatchConversionProgress } from '@moonvert/engine/types';
-import { electronConversionRuntime } from './conversion-runtime';
+import { engineErrorMessage, manageEngines } from '@moonvert/engine/runtime';
+import { engineStorage, electronConversionRuntime } from './conversion-runtime';
 import { type IPCRequest, type IPCResponse, IPCChannels, IPCEvents } from 'shared/ipc/ipc-config';
 import { conversionManager } from '@moonvert/engine/manager';
 import { createConversionProgress } from '@moonvert/engine/progress';
@@ -13,6 +14,28 @@ function sendBatchProgress(window: BrowserWindow | undefined, progress: BatchCon
 }
 
 export function registerConversionHandlers(window?: BrowserWindow): void {
+    let active: AbortController | undefined;
+    ipcMain.handle(IPCChannels.engines.available, () => engineStorage() !== null);
+    ipcMain.handle(IPCChannels.engines.cancel, () => active?.abort());
+    ipcMain.handle(IPCChannels.engines.manage, async ({ sender }, request: IPCRequest<'engines:manage'>): Promise<IPCResponse<'engines:manage'>> => {
+        const storage = engineStorage();
+        if (!storage) return { engines: null };
+        if (active) return { error: 'An engine operation is already in progress.' };
+        active = new AbortController();
+        const { signal } = active;
+        try {
+            const engines = await manageEngines(storage, 'desktop', request, signal, (percent) => {
+                if (!sender.isDestroyed()) sender.send(IPCEvents.engines.progress, percent);
+            });
+            return { engines };
+        } catch (error) {
+            if (signal.aborted) return { error: 'Download canceled.' };
+            return { error: engineErrorMessage(error) };
+        } finally {
+            active = undefined;
+        }
+    });
+
     ipcMain.handle(IPCChannels.conversion.convertBatch, async (_, request: IPCRequest<'conversion:convert-batch'>): Promise<IPCResponse<'conversion:convert-batch'>> => {
         const { conversions } = request;
 
