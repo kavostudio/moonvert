@@ -115,7 +115,12 @@ test('image settings resize the same format, preserve the original and isolate u
 });
 
 test('rejects invalid image options before conversion', () => {
-    for (const imageOptions of [{ resize: { mode: 'percentage', value: 110 } }, { encoding: { mode: 'quality', quality: 0 } }, { encoding: { mode: 'lossless' }, quality: 80 }]) {
+    for (const imageOptions of [
+        { encoding: { mode: 'targetSize', maxBytes: 0 } },
+        { resize: { mode: 'percentage', value: 110 } },
+        { encoding: { mode: 'quality', quality: 0 } },
+        { encoding: { mode: 'lossless' }, quality: 80 },
+    ]) {
         const { status, events } = cli(
             JSON.stringify({ outputDirectory: '.', conversions: [{ fileId: 'image', sourcePath: 'photo.png', sourceFormat: 'png', targetFormat: 'webp', imageOptions }] }),
         );
@@ -166,4 +171,66 @@ test('removing image metadata is opt-in and a larger height never upscales', asy
     const frame = output.indexOf(Buffer.from([0xff, 0xc0]));
     assert.ok(frame > 0);
     assert.equal(output.readUInt16BE(frame + 5), 64);
+});
+
+test('target size caps each JPEG and WebP and reports impossible or unsupported limits', async (t) => {
+    const outputDirectory = await mkdtemp(join(tmpdir(), 'moonvert-target-'));
+    t.after(() => rm(outputDirectory, { recursive: true, force: true }));
+    const sourcePath = resolve('../../assets/icon.png');
+    function job(targetFormat: string, maxBytes: number) {
+        return {
+            fileId: targetFormat + maxBytes,
+            sourcePath,
+            sourceFormat: 'png',
+            targetFormat,
+            imageOptions: { encoding: { mode: 'targetSize', maxBytes }, resize: { mode: 'width', pixels: 320 } },
+        };
+    }
+    const { events, status } = cli(JSON.stringify({ outputDirectory, conversions: [job('jpg', 6000), job('webp', 6000), job('jpg', 1), job('png', 5000)] }));
+    assert.equal(status, 1);
+    const success = z.object({ success: z.literal(true), tempPath: z.string() });
+    const failure = z.object({ success: z.literal(false), error: z.string() });
+    const {
+        results: [jpg, webp, tooSmall, unsupported],
+    } = z.object({ results: z.tuple([success, success, failure, failure]) }).parse(events.at(-1));
+    const jpeg = await readFile(jpg.tempPath);
+    const frame = jpeg.indexOf(Buffer.from([0xff, 0xc0]));
+    assert.ok(frame > 0 && jpeg.length <= 6000);
+    assert.equal(jpeg.readUInt16BE(frame + 7), 320);
+    const bytes = await readFile(webp.tempPath);
+    assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
+    assert.ok(bytes.length <= 6000);
+    assert.match(tooSmall.error, /target size/);
+    assert.match(unsupported.error, /PNG does not support/);
+});
+
+test('same-format compression keeps a smaller original unless a transformation is requested', async (t) => {
+    const outputDirectory = await mkdtemp(join(tmpdir(), 'moonvert-original-'));
+    t.after(() => rm(outputDirectory, { recursive: true, force: true }));
+    const source = {
+        sourcePath: resolve('../../assets/icon.png'),
+        sourceFormat: 'png',
+        targetFormat: 'jpg',
+        fileId: 'source',
+        imageOptions: { quality: 30, resize: { mode: 'width', pixels: 200 } },
+    };
+    const success = z.object({ success: z.literal(true), tempPath: z.string() });
+    const first = cli(JSON.stringify({ outputDirectory, conversions: [source] }));
+    const {
+        results: [{ tempPath: sourcePath }],
+    } = z.object({ results: z.tuple([success]) }).parse(first.events.at(-1));
+    const original = await readFile(sourcePath);
+    const encoding = { mode: 'targetSize', maxBytes: 100000 };
+    const conversions = [{ encoding }, { encoding: { mode: 'quality', quality: 100 }, progressive: false }, { encoding, resize: { mode: 'width', pixels: 100 } }].map(
+        (imageOptions, index) => ({ fileId: String(index), sourcePath, sourceFormat: 'jpg', targetFormat: 'jpeg', imageOptions }),
+    );
+    const { events } = cli(JSON.stringify({ outputDirectory, conversions }));
+    const {
+        results: [limited, optimized, resized],
+    } = z.object({ results: z.tuple([success, success, success]) }).parse(events.at(-1));
+    assert.deepEqual(await readFile(limited.tempPath), original);
+    assert.deepEqual(await readFile(optimized.tempPath), original);
+    const output = await readFile(resized.tempPath);
+    assert.equal(output.readUInt16BE(output.indexOf(Buffer.from([0xff, 0xc0])) + 7), 100);
+    assert.deepEqual(await readFile(sourcePath), original);
 });

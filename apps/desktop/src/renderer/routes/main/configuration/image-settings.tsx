@@ -10,6 +10,7 @@ import { Input } from 'renderer/components/ui/input';
 import { z } from 'zod';
 import { $$main } from '../model';
 
+const selectClass = 'bg-terciary focus-visible:ring-primary/60 field-sizing-content h-[26px] appearance-none rounded-md pr-8 pl-2.5 outline-none focus-visible:ring-2';
 const dimensionClass = 'w-[64px] px-1 text-center tabular-nums [&::-webkit-inner-spin-button]:appearance-none';
 
 export function ImageSettingsDialog({ format }: { format: ImageTarget }) {
@@ -32,7 +33,14 @@ export function ImageSettingsDialog({ format }: { format: ImageTarget }) {
     );
 }
 
+const presets = [
+    { label: 'Maximum quality', quality: 100 },
+    { label: 'Balanced', quality: 82 },
+    { label: 'Smallest file', quality: 50 },
+];
+
 const imageDraft = z.object({
+    targetKB: z.number().int().positive().max(1000000).nullable(),
     quality: imageOptions.shape.quality.unwrap(),
     lossless: z.boolean(),
     resize: imageOptions.shape.resize,
@@ -45,6 +53,7 @@ function ImageForm({ format, options, close }: { format: ImageTarget; options: I
     const capabilities = imageCapabilities[format];
     const form = useForm({
         defaultValues: {
+            targetKB: options?.encoding?.mode === 'targetSize' ? options.encoding.maxBytes / 1000 : null,
             quality: options?.encoding?.mode === 'quality' ? options.encoding.quality : 100,
             lossless: options?.encoding?.mode === 'lossless',
             ...(options?.resize && { resize: options.resize }),
@@ -53,16 +62,22 @@ function ImageForm({ format, options, close }: { format: ImageTarget; options: I
         } satisfies z.infer<typeof imageDraft>,
         validators: { onSubmit: imageDraft },
         onSubmit: ({ value }) => {
+            let encoding: ImageConversionOptions['encoding'];
+            if (value.lossless) encoding = { mode: 'lossless' };
+            else if (value.targetKB !== null) encoding = { mode: 'targetSize', maxBytes: value.targetKB * 1000 };
+            else if (capabilities.quality) encoding = { mode: 'quality', quality: value.quality };
             save({
                 resize: value.resize,
-                encoding: value.lossless ? { mode: 'lossless' } : capabilities.quality ? { mode: 'quality', quality: value.quality } : undefined,
+                encoding,
                 stripMetadata: value.stripMetadata,
                 progressive: capabilities.progressive ? value.progressive : undefined,
             });
             close();
         },
     });
-    const { quality, lossless, resize, progressive, stripMetadata } = useStore(form.store, (state) => state.values);
+    const { targetKB, quality, lossless, resize, progressive, stripMetadata } = useStore(form.store, (state) => state.values);
+
+    const preset = presets.find((item) => item.quality === quality);
 
     return (
         <form
@@ -73,6 +88,49 @@ function ImageForm({ format, options, close }: { format: ImageTarget; options: I
             className="no-drag accent-primary flex flex-col gap-4 text-base"
         >
             {capabilities.quality && !lossless && (
+                <div className="flex items-center gap-2">
+                    <label className="mr-auto" htmlFor="compression">
+                        Compression
+                    </label>
+                    <div className="relative">
+                        <select
+                            id="compression"
+                            className={selectClass}
+                            value={targetKB !== null ? 'target' : (preset?.label ?? 'Custom')}
+                            onChange={(event) => {
+                                const selected = event.target.value;
+                                form.setFieldValue('targetKB', selected === 'target' ? 500 : null);
+                                const match = presets.find((item) => item.label === selected);
+                                if (match) form.setFieldValue('quality', match.quality);
+                            }}
+                        >
+                            {presets.map((item) => (
+                                <option key={item.label}>{item.label}</option>
+                            ))}
+                            {!preset && <option>Custom</option>}
+                            {capabilities.targetSize && <option value="target">Target size</option>}
+                        </select>
+                        <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2" />
+                    </div>
+                </div>
+            )}
+            {targetKB !== null && (
+                <label htmlFor="target-size" className="flex items-center gap-2">
+                    <span className="mr-auto">Maximum per image</span>
+                    <Input
+                        id="target-size"
+                        className="w-24 text-right tabular-nums"
+                        type="number"
+                        min={1}
+                        max={1000000}
+                        required
+                        value={targetKB || ''}
+                        onChange={(event) => form.setFieldValue('targetKB', Number(event.target.value))}
+                    />
+                    KB
+                </label>
+            )}
+            {capabilities.quality && !lossless && targetKB === null && (
                 <label className="flex items-center gap-4">
                     Quality
                     <input
@@ -87,7 +145,7 @@ function ImageForm({ format, options, close }: { format: ImageTarget; options: I
                     <span className="peer-focus-visible:text-primary w-10 text-right tabular-nums peer-focus-visible:font-semibold">{quality}%</span>
                 </label>
             )}
-            {capabilities.lossless && (
+            {capabilities.lossless && targetKB === null && (
                 <label className="flex items-center gap-2">
                     <input type="checkbox" checked={lossless} onChange={(e) => form.setFieldValue('lossless', e.target.checked)} />
                     {format === 'png' ? 'Maximize lossless compression' : 'Lossless encoding'}
@@ -101,7 +159,7 @@ function ImageForm({ format, options, close }: { format: ImageTarget; options: I
                     <select
                         id="resize-mode"
                         aria-description="Keeps proportions and never enlarges images."
-                        className="bg-terciary focus-visible:ring-primary/60 field-sizing-content h-[26px] appearance-none rounded-md pr-8 pl-2.5 outline-none focus-visible:ring-2"
+                        className={selectClass}
                         value={resize?.mode ?? 'original'}
                         onChange={(e) => form.setFieldValue('resize', initialResize(e.target.value))}
                     >

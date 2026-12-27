@@ -1,3 +1,4 @@
+import { isConvertableImageFormat } from '@moonvert/engine/formats';
 import { useState } from 'react';
 import { useUnit } from 'effector-react';
 import { FolderCheck, ArrowLeft, Plus } from 'lucide-react';
@@ -8,12 +9,19 @@ import { Button } from 'renderer/components/ui/button';
 import { ConversionErrorsDialog } from 'renderer/components/conversion-errors-dialog';
 import { toast } from 'sonner';
 
-function formatBytes(bytes: number): string {
+function formatBytes(bytes: number, base = 1024): string {
     if (bytes === 0) return '0 Bytes';
-    const k = 1024;
     const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return `${parseFloat((bytes / k ** i).toFixed(2))} ${sizes[i]}`;
+    const i = Math.floor(Math.log(bytes) / Math.log(base));
+    return `${parseFloat((bytes / base ** i).toFixed(2))} ${sizes[i]}`;
+}
+
+function describeImageSizes(original: number, converted: number) {
+    // Match the decimal KB limit used for uploads.
+    const sizes = `${formatBytes(original, 1000)} → ${formatBytes(converted, 1000)}`;
+    if (original === converted) return `${sizes} · Unchanged`;
+    const percent = Math.floor((Math.abs(converted - original) * 100) / original);
+    return `${sizes} · ${percent || '<1'}% ${converted < original ? 'smaller' : 'larger'}`;
 }
 
 export function CompleteScreen() {
@@ -25,6 +33,9 @@ export function CompleteScreen() {
     const totalProcessed = completedFiles.length + failedFiles.length;
 
     const totalSizeBytes = completedFiles.reduce((sum, file) => sum + file.convertedSize, 0);
+    const originalSize = completedFiles.reduce((sum, file) => sum + file.size, 0);
+    const compareSizes = originalSize > 0 && completedFiles.every((file) => isConvertableImageFormat(file.format));
+
     const handleCopy = async () => {
         const filesToCopy = completedFiles.map((f) => ({
             fileId: f.id,
@@ -98,7 +109,7 @@ export function CompleteScreen() {
                     </div>
 
                     <h2 className="text-popover-foreground mb-0.5 text-lg font-medium">Converted files</h2>
-                    <p className="text-muted-foreground-softer mb-9 text-base">{formatBytes(totalSizeBytes)}</p>
+                    <p className="text-muted-foreground-softer mb-9 text-base">{compareSizes ? describeImageSizes(originalSize, totalSizeBytes) : formatBytes(totalSizeBytes)}</p>
 
                     {completedFiles.length > 0 && (
                         <div className="flex items-center gap-3">
