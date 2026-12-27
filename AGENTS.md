@@ -10,7 +10,7 @@ Inspect the working tree and the callers affected by the task. Read only the rel
 | ----------------------------------------------- | -------------------------------------------------------------- |
 | Add a format or change conversion behavior      | [Conversion engine](.agents/patterns/conversion-engine.md)     |
 | Change IPC, workers, binaries or native clients | [Platform boundaries](.agents/patterns/platform-boundaries.md) |
-| Change React screens or Effector models         | [Renderer state](.agents/patterns/state-management.md)         |
+| Change React screens, forms or Effector models  | [Renderer state](.agents/patterns/state-management.md)         |
 | Trace the system or evaluate a design           | [Architecture](docs/architecture.md)                           |
 | Set up, run or verify the app                   | [Contributing](CONTRIBUTING.md#development-setup)              |
 

@@ -5,3 +5,9 @@ The [main Effector model](../../apps/desktop/src/renderer/routes/main/model.ts) 
 Use events for user intent, effects for asynchronous work and `sample` to connect them. Export the feature's public units through its existing `$$` object. Bind units with `useUnit` in [components](../../apps/desktop/src/renderer/routes/main/configuration/summary.tsx).
 
 For batch changes, trace progress by file ID. Check mixed success and failure, cancellation, and starting a second batch. A finished conversion can still need export.
+
+## Forms
+
+Use TanStack Form for editable drafts. Initialize `useForm` from the last applied values, validate with Zod and reuse engine schemas for conversion constraints. Keep draft-only fields local and map them to the engine request in `onSubmit`. Send the validated result through one Effector event.
+
+See [image settings](../../apps/desktop/src/renderer/routes/main/configuration/image-settings.tsx). Check that closing discards edits, reopening restores applied values and hidden controls cannot affect the request.
