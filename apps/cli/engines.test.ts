@@ -5,6 +5,7 @@ import { link, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile }
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { ConversionManager } from '@moonvert/engine/manager';
 import { createEngines, resolveEngineStorage, manageEngines, type EngineAction } from '@moonvert/engine/runtime';
 
 const bytes = Buffer.from('fake executable');
@@ -32,8 +33,9 @@ async function fixture(t: TestContext) {
     const archive = 'pandoc-darwin-arm64.gz';
     const gzip = await readFile(join(cwd, 'dist/distribution', archive));
     const asset = 'https://release-assets.githubusercontent.com/asset?signature=test';
-    const server = { location: asset, payload: gzip, offline: false };
+    const server = { location: asset, payload: gzip, offline: false, unavailable: false };
     t.mock.method(globalThis, 'fetch', async (request: string, options: RequestInit) => {
+        if (server.unavailable) throw new TypeError('fetch failed');
         assert.ok(!server.offline, 'Unexpected network request');
         if (request === `https://github.com/kavostudio/moonvert/releases/download/${tag}/${archive}`) {
             assert.equal(options.redirect, 'manual');
@@ -204,4 +206,59 @@ test('publishing reuses matching releases and only treats HTTP 404 as absent', a
     assert.throws(() => verify(404), /HTTP 404/);
     assert.throws(() => verify(403, { publishing: true }), /HTTP 403/);
     assert.throws(() => verify(200, { publishing: true, mismatch: true }), /mismatched geospatial/);
+});
+
+test('mixed engines queue consent and skip canceled work', async (t) => {
+    const { client } = await fixture(t);
+    const controller = new AbortController();
+    const consent = t.mock.fn(async () => {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        controller.abort();
+        return false;
+    });
+    const engines = client(consent);
+    const first = engines.use('pandoc', controller.signal, () => {}, success);
+    const second = engines.use('geospatial', controller.signal, () => {}, success);
+    await Promise.all([assert.rejects(first, /declined/), assert.rejects(second, /abort/i)]);
+    assert.equal(consent.mock.callCount(), 1);
+});
+
+test('manual cleanup leaves active, shared and unknown versions untouched when the current engine is missing', async (t) => {
+    const { manage, folder } = await fixture(t);
+    const [unused, active, shared, unknown] = ['a', 'b', 'c', 'd'].map((name) => join(dirname(folder), name.repeat(64)));
+    for (const dir of [unused, active, shared, unknown]) {
+        await mkdir(dir, { recursive: true });
+        await writeFile(join(dir, 'pandoc'), bytes);
+        if (dir !== unknown) await mkdir(join(dir, '.desktop-ready'));
+    }
+    await mkdir(join(shared, '.cli'));
+    await link(join(active, 'pandoc'), join(active, 'in-use'));
+    const [before] = await manage({ action: 'list' });
+    assert.equal(before.unusedSize, bytes.length);
+    const [after] = await manage({ action: 'cleanup', engine: 'pandoc' });
+    assert.equal(after.status, 'missing');
+    assert.equal(after.storedSize, 3 * bytes.length);
+    assert.equal(after.unusedSize, 0);
+    await assert.rejects(stat(unused), { code: 'ENOENT' });
+    for (const dir of [active, shared, unknown]) assert.deepEqual(await readFile(join(dir, 'pandoc')), bytes);
+});
+
+test('mixed batches distinguish declined downloads from network failures and share Settings errors', async (t) => {
+    const { cwd, storage, manage, server } = await fixture(t);
+    server.unavailable = true;
+    const engines = createEngines({ ...storage, client: 'desktop', consent: async (label) => label === 'Pandoc', logDebug: () => {} });
+    const results = await new ConversionManager().convertBatch(
+        [
+            { fileId: 'map', sourcePath: join(cwd, 'map.geojson'), sourceFormat: 'geojson', targetFormat: 'gpkg' },
+            { fileId: 'doc', sourcePath: join(cwd, 'doc.md'), sourceFormat: 'md', targetFormat: 'html' },
+        ],
+        {
+            runtime: { engines, outputDirectory: cwd, workerDirectory: cwd, scriptPath: null, ffmpegPath: 'ffmpeg', videoEncoder: 'software', logDebug: () => {} },
+            onProgress: () => {},
+        },
+    );
+    const [map, doc] = results;
+    assert.ok(!map.success && map.reason === 'download-declined');
+    assert.ok(!doc.success && !doc.reason && doc.error?.includes('connection'));
+    await assert.rejects(manage(install), { message: doc.error });
 });

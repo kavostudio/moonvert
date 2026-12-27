@@ -5,7 +5,7 @@ import type { EngineDownload } from '../conversion.types';
 import { type Engine, type InstalledEngines, resolveInstalledEngine } from './installed-engine';
 import { useInstalledEngine, type EngineClient } from './engine-management';
 export { engineAction, manageEngines, type EngineInfo, type EngineAction } from './engine-management';
-export { EngineError } from './installed-engine';
+export { engineErrorMessage } from './installed-engine';
 
 type LocalEngine = { kind: 'system'; command: string } | { kind: 'bundled'; path: string };
 type EngineSources = Record<Engine, LocalEngine> | (InstalledEngines & { client: EngineClient; logDebug: (message: string) => void });

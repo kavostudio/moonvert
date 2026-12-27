@@ -129,6 +129,7 @@ export type CompletedConversionProgress = BaseConversionProgress & {
 
 export type FailedConversionProgress = BaseConversionProgress & {
     status: 'failed';
+    reason?: 'download-declined';
     progress: number;
     error: string;
 };
@@ -148,6 +149,7 @@ export type ConversionResult = {
       }
     | {
           success: false;
+          reason?: 'download-declined';
           error?: string;
       }
 );

@@ -19,6 +19,7 @@ const API = {
     username: process.env.USER,
     conversion: conversionAPI,
     engines: {
+        available: (): Promise<boolean> => ipcRenderer.invoke(IPCChannels.engines.available),
         async manage(request: IPCRequest<'engines:manage'>, progress: (percent: number) => void): Promise<IPCResponse<'engines:manage'>> {
             const listener = (_: unknown, percent: number) => progress(percent);
             ipcRenderer.on(IPCEvents.engines.progress, listener);

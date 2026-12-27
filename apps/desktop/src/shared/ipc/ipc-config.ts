@@ -92,6 +92,7 @@ export type OpenDebugLogResult = {
 };
 
 export type IPCChannelMap = {
+    'engines:available': { request: void; response: boolean };
     'engines:cancel': { request: void; response: void };
     'engines:manage': { request: EngineAction; response: { engines: EngineInfo[] | null } | { error: string } };
     'file:select-files': {
@@ -190,7 +191,7 @@ export type IPCResponse<T extends IPCChannel> = IPCChannelMap[T]['response'];
 export type IPCEventData<T extends IPCEvent> = IPCEventMap[T];
 
 export const IPCChannels = {
-    engines: { manage: 'engines:manage', cancel: 'engines:cancel' },
+    engines: { available: 'engines:available', manage: 'engines:manage', cancel: 'engines:cancel' },
     files: {
         selectFiles: 'file:select-files',
         saveDroppedFile: 'file:save-dropped-file',

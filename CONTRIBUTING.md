@@ -67,7 +67,7 @@ On Apple Silicon, use `BUILD_TYPE=modular pnpm build:cli` for `dist/standalone-m
 
 In modular builds, Electron asks before downloading a missing engine. The CLI requires `moonvert convert --download-engines < batch.json`. Both reuse verified copies offline. Run `pnpm test:standalone` to test both layouts with a temporary home directory.
 
-Manage downloads in **Settings → Engines** or use `moonvert engines list`, `moonvert engines install pandoc`, `moonvert engines repair pandoc` and `moonvert engines remove pandoc`. Use `geospatial` for the map converter. Both clients share the same files, so removing an engine affects both.
+Manage downloads in **Settings → Engines** or use `moonvert engines list`, `moonvert engines install pandoc`, `moonvert engines repair pandoc` and `moonvert engines remove pandoc`. Use `moonvert engines cleanup pandoc` to remove unused versions. Use `geospatial` for the map converter. Both clients share the same files, so removing an engine affects both.
 
 #### Publishing optional engines
 

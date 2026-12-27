@@ -116,7 +116,7 @@ async function convert() {
 if (process.argv[2] === 'engines') {
     try {
         const request = engineAction.safeParse({ action: process.argv[3] ?? 'list', engine: process.argv[4] });
-        if (!request.success) throw new Error('Use engines list, install, repair or remove with pandoc or geospatial.');
+        if (!request.success) throw new Error('Use engines list, install, repair, remove or cleanup with pandoc or geospatial.');
         if (!modular && request.data.action !== 'list') throw new Error('Only modular builds support engine changes.');
         send({ type: 'engines', engines: modular ? await manageEngines(storage, 'cli', request.data, new AbortController().signal) : null });
     } catch (error) {
@@ -133,6 +133,6 @@ if (process.argv[2] === 'engines') {
         process.exitCode = 1;
     }
 } else {
-    console.error('Usage: moonvert formats | convert [--download-engines] < batch.json | engines [list|install|repair|remove] [pandoc|geospatial]');
+    console.error('Usage: moonvert formats | convert [--download-engines] < batch.json | engines [list|install|repair|remove|cleanup] [pandoc|geospatial]');
     process.exitCode = 1;
 }

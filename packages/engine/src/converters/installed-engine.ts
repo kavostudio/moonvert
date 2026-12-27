@@ -1,3 +1,4 @@
+import pLimit from 'p-limit';
 import { createHash } from 'node:crypto';
 import { constants, createReadStream, createWriteStream } from 'node:fs';
 import { access, chmod, link, lstat, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
@@ -48,6 +49,21 @@ export async function engineFolder(source: InstalledEngines, engine: Engine, dig
 }
 
 export class EngineError extends Error {}
+export class DownloadDeclined extends EngineError {}
+
+export function engineErrorMessage(error: unknown) {
+    if (error instanceof EngineError) return error.message;
+    if (error instanceof Error && 'code' in error) {
+        if (error.code === 'ENOSPC') return 'Free up disk space and try again.';
+        if (error.code === 'Z_DATA_ERROR' || error.code === 'Z_BUF_ERROR') return 'The downloaded archive is damaged. Retry the download.';
+    }
+    if (error instanceof TypeError || (error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name)))
+        return 'Download failed. Check your connection and try again.';
+    return 'Could not access engine files. Check folder permissions and try again.';
+}
+
+// Settings and conversions share the same installer and native consent UI.
+const queueInstall = pLimit(1);
 
 export async function verifyInstalledEngine(path: string, pin: z.infer<typeof binary>, signal?: AbortSignal) {
     try {
@@ -67,13 +83,21 @@ export async function verifyInstalledEngine(path: string, pin: z.infer<typeof bi
     }
 }
 
-export async function resolveInstalledEngine(
+export function resolveInstalledEngine(...args: Parameters<typeof ensureInstalled>) {
+    return queueInstall(ensureInstalled, ...args).catch((error: unknown) => {
+        if (error instanceof EngineError || (error instanceof Error && error.name === 'AbortError')) throw error;
+        throw new EngineError(engineErrorMessage(error), { cause: error });
+    });
+}
+
+async function ensureInstalled(
     engine: Engine,
     source: InstalledEngines,
     signal: AbortSignal,
     report?: (download: EngineDownload) => void,
     mode: 'convert' | 'install' | 'repair' = 'convert',
 ) {
+    signal.throwIfAborted();
     const { label, binary } = engines[engine];
     const { engines: entries, tag } = await readManifest(source);
     const pin = entries[engine];
@@ -85,7 +109,7 @@ export async function resolveInstalledEngine(
     signal.throwIfAborted();
     if (mode === 'convert') {
         if (!source.consent) throw new EngineError(`${label} engine is missing.`);
-        if (!(await source.consent(label, pin.downloadSize))) throw new EngineError(`${label} download declined.`);
+        if (!(await source.consent(label, pin.downloadSize))) throw new DownloadDeclined(`${label} download declined.`);
     }
     signal.throwIfAborted();
     await mkdir(folder, { recursive: true, mode: 0o700 });
@@ -128,7 +152,7 @@ async function downloadEngine(
     if (response.status === 302) {
         const location = response.headers.get('location');
         await response.body?.cancel();
-        if (!location || new URL(location).origin !== 'https://release-assets.githubusercontent.com') throw new Error('Unexpected GitHub release redirect.');
+        if (!location || new URL(location).origin !== 'https://release-assets.githubusercontent.com') throw new EngineError('Unexpected GitHub release redirect.');
         response = await fetch(location, { ...options, redirect: 'error' });
     }
     if (response.status !== 200 || !response.body) {
@@ -165,7 +189,10 @@ async function downloadEngine(
         },
         createWriteStream(temp, { flags: 'wx', mode: 0o600 }),
         { signal: timeout },
-    );
+    ).catch((error: unknown) => {
+        timeout.throwIfAborted();
+        throw error;
+    });
     if (received !== downloadSize || written !== size || compressed.digest('hex') !== archiveDigest || hash.digest('hex') !== digest)
         throw new EngineError('Engine download failed verification.');
 }

@@ -14,59 +14,65 @@ const details = {
     geospatial: { icon: MapPin, description: 'Maps and geographic data' },
 };
 
+function EngineActions({ item, confirm, setConfirm }: { item: EngineInfo; confirm: boolean; setConfirm: (value: boolean) => void }) {
+    const { engine, label, status } = item;
+    const { active, percent, request, cancel } = useUnit({ active: $$engines.$active, percent: $$engines.$percent, request: $$engines.requested, cancel: $$engines.cancelFx });
+    const busy = active && active.action !== 'list' && active.engine === engine;
+    const action = status === 'corrupted' ? 'repair' : 'install';
+    const actionLabel = action === 'repair' ? 'Repair' : 'Install';
+    const removing = busy && (active.action === 'remove' || active.action === 'cleanup');
+
+    if (removing) return <output>Removing…</output>;
+    if (busy)
+        return (
+            <>
+                <output className="text-sm tabular-nums">{percent === 100 ? 'Verifying…' : `${percent}%`}</output>
+                <Button tabIndex={0} variant="terciary" onClick={() => cancel()}>
+                    Cancel
+                </Button>
+            </>
+        );
+    if (confirm)
+        return (
+            <>
+                <Button tabIndex={0} variant="terciary" onClick={() => setConfirm(false)}>
+                    Cancel
+                </Button>
+                <Button
+                    tabIndex={0}
+                    disabled={!!active}
+                    variant="destructive"
+                    onClick={() => {
+                        setConfirm(false);
+                        request({ action: 'remove', engine });
+                    }}
+                >
+                    Remove
+                </Button>
+            </>
+        );
+    return (
+        <>
+            {status !== 'missing' && (
+                <Button tabIndex={0} aria-label={`Remove ${label}`} disabled={!!active} variant="terciary" onClick={() => setConfirm(true)}>
+                    Remove
+                </Button>
+            )}
+            {status !== 'installed' && (
+                <Button tabIndex={0} aria-label={`${actionLabel} ${label}`} disabled={!!active} onClick={() => request({ action, engine })}>
+                    <Download className="size-4" />
+                    {actionLabel}
+                </Button>
+            )}
+        </>
+    );
+}
+
 function EngineRow({ item }: { item: EngineInfo }) {
     const { engine, label, downloadSize, installedSize, status } = item;
     const { icon: Icon, description } = details[engine];
-    const { active, percent, request, cancel } = useUnit({ active: $$engines.$active, percent: $$engines.$percent, request: $$engines.requested, cancel: $$engines.cancelFx });
+    const { active, request } = useUnit({ active: $$engines.$active, request: $$engines.requested });
     const [confirm, setConfirm] = useState(false);
-    const busy = active && active.action !== 'list' && active.engine === engine;
-    const installed = status === 'installed';
-    const action = status === 'corrupted' ? 'Repair' : installed ? 'Remove' : 'Install';
-
-    function controls() {
-        if (busy && active.action === 'remove') return <output>Removing…</output>;
-        if (busy)
-            return (
-                <>
-                    <output className="text-sm tabular-nums">{percent === 100 ? 'Verifying…' : `${percent}%`}</output>
-                    <Button tabIndex={0} variant="terciary" onClick={() => cancel()}>
-                        Cancel
-                    </Button>
-                </>
-            );
-        if (confirm)
-            return (
-                <>
-                    <Button tabIndex={0} variant="terciary" onClick={() => setConfirm(false)}>
-                        Cancel
-                    </Button>
-                    <Button
-                        tabIndex={0}
-                        disabled={!!active}
-                        variant="destructive"
-                        onClick={() => {
-                            setConfirm(false);
-                            request({ action: 'remove', engine });
-                        }}
-                    >
-                        Remove
-                    </Button>
-                </>
-            );
-        return (
-            <Button
-                tabIndex={0}
-                aria-label={`${action} ${label}`}
-                disabled={!!active}
-                variant={installed ? 'terciary' : 'default'}
-                onClick={() => (installed ? setConfirm(true) : request({ action: status === 'corrupted' ? 'repair' : 'install', engine }))}
-            >
-                {!installed && <Download className="size-4" />}
-                {action}
-            </Button>
-        );
-    }
-
     return (
         <div className="flex items-center gap-3 py-4">
             <div className="bg-terciary text-primary rounded-xl p-2">
@@ -74,13 +80,20 @@ function EngineRow({ item }: { item: EngineInfo }) {
             </div>
             <div className="flex-1">
                 <p className="text-base font-medium">{label}</p>
-                <p className="text-muted text-sm">{confirm ? 'Also removes the CLI copy.' : description}</p>
+                <p className="text-muted text-sm">{confirm ? 'This engine will need to be downloaded again.' : description}</p>
                 <p className="text-decorative text-sm">
                     {status === 'corrupted' && 'Damaged · '}
-                    {installed && installedSize !== null ? `${size(installedSize)} installed` : `${size(downloadSize)} download`}
+                    {installedSize !== null ? `${size(installedSize)} installed` : `${size(downloadSize)} download`}
                 </p>
+                {item.unusedSize > 0 && !confirm && (
+                    <button type="button" className="text-primary text-sm underline" disabled={!!active} onClick={() => request({ action: 'cleanup', engine })}>
+                        Remove unused versions ({size(item.unusedSize)})
+                    </button>
+                )}
             </div>
-            <div className="flex items-center gap-2">{controls()}</div>
+            <div className="flex items-center gap-2">
+                <EngineActions item={item} confirm={confirm} setConfirm={setConfirm} />
+            </div>
         </div>
     );
 }
@@ -110,9 +123,7 @@ export function EnginesPanel() {
                         {!error && <p className="text-muted mt-1">FFmpeg and ImageMagick are included with Moonvert.</p>}
                     </div>
                 </>
-            ) : (
-                !error && <p>This build uses local tools. Installing and removing engines is available in modular builds.</p>
-            )}
+            ) : null}
             {error && (
                 <div role="alert" className="flex items-center gap-3 text-sm">
                     {error}

@@ -6,7 +6,7 @@ import { EngineError, engineId, verifyInstalledEngine, engines, engineFolder, re
 export const engineAction = z.discriminatedUnion('action', [
     z.object({ action: z.literal('list') }),
     z.object({ action: z.enum(['install', 'repair']), engine: engineId }),
-    z.object({ action: z.literal('remove'), engine: engineId }),
+    z.object({ action: z.enum(['remove', 'cleanup']), engine: engineId }),
 ]);
 export type EngineAction = z.infer<typeof engineAction>;
 export type EngineClient = 'desktop' | 'cli';
@@ -27,7 +27,7 @@ async function engineFile(folder: string, file: string) {
     return info;
 }
 
-export async function listEngines(source: InstalledEngines) {
+export async function listEngines(source: InstalledEngines, client: EngineClient) {
     const { engines: pins } = await readManifest(source);
     return Promise.all(
         engineId.options.map(async (engine) => {
@@ -36,15 +36,18 @@ export async function listEngines(source: InstalledEngines) {
             const file = basename(binary);
             let installedSize: number | null = null;
             let storedSize = 0;
+            let unusedSize = 0;
             const current = await engineFolder(source, engine, digest);
             for (const folder of await versions(dirname(current))) {
                 await recoverInterruptedWork(folder, file);
-                const size = (await engineFile(folder, file))?.size ?? null;
+                const info = await engineFile(folder, file);
+                const size = info?.size ?? null;
+                if (folder !== current && info?.nlink === 1 && (await ownership(folder, client)) === 'exclusive') unusedSize += info.size;
                 storedSize += size ?? 0;
                 if (folder === current) installedSize = size;
             }
             const status = await verifyInstalledEngine(join(current, file), pins[engine]);
-            return { engine, label, downloadSize, installedSize, storedSize, status };
+            return { engine, label, downloadSize, installedSize, storedSize, unusedSize, status };
         }),
     );
 }
@@ -86,42 +89,43 @@ export async function manageEngines(source: InstalledEngines, client: EngineClie
     if (action.action === 'install' || action.action === 'repair') {
         const path = await resolveInstalledEngine(action.engine, source, signal, (download) => report?.(download.percent), action.action);
         await mkdir(join(dirname(path), '.' + client), { recursive: true });
-    } else if (action.action === 'remove') {
+    } else if (action.action === 'remove' || action.action === 'cleanup') {
         const { digest } = (await readManifest(source)).engines[action.engine];
         const folder = await engineFolder(source, action.engine, digest);
-        if ((await lstat(folder).catch(missing))?.isDirectory()) await removeVersion(folder, basename(engines[action.engine].binary));
+        if (action.action === 'cleanup') await cleanVersions(join(folder, basename(engines[action.engine].binary)), client);
+        else if ((await lstat(folder).catch(missing))?.isDirectory()) await removeVersion(folder, basename(engines[action.engine].binary));
     }
-    return listEngines(source);
+    return listEngines(source, client);
 }
 
-// Each client claims versions it has used. Only retire its own previous claims after a successful conversion.
-async function retireOlderVersions(current: string, client: EngineClient) {
+async function ownership(folder: string, client: EngineClient) {
+    const names = await readdir(folder);
+    const claims = (owner: EngineClient) => names.includes('.' + owner) || names.includes('.' + owner + '-ready');
+    if (!claims(client)) return 'unowned';
+    return claims(client === 'desktop' ? 'cli' : 'desktop') ? 'shared' : 'exclusive';
+}
+
+// The host manifest pins the active digest, even after a rollback.
+async function cleanVersions(current: string, client: EngineClient) {
     const parent = dirname(current);
-    const ready = join(parent, `.${client}-ready`);
-    // Only the first successful user of this version needs to scan the other installs.
-    if (!(await mkdir(ready, { recursive: true }))) return;
-    const currentInfo = await lstat(current);
-    let retry = false;
+    const file = basename(current);
     for (const folder of await versions(dirname(parent))) {
         if (folder === parent) continue;
-        const claim = join(folder, '.' + client);
-        const previousReady = claim + '-ready';
-        if (!(await lstat(claim).catch(missing)) && !(await lstat(previousReady).catch(missing))) continue;
-        const file = basename(current);
         await recoverInterruptedWork(folder, file);
         const info = await engineFile(folder, file);
-        if (!info || info.birthtimeMs >= currentInfo.birthtimeMs) continue;
-        if (info.nlink > 1) {
-            retry = true;
-            continue;
+        if (!info || info.nlink > 1) continue;
+        const owner = await ownership(folder, client);
+        if (owner === 'exclusive') await removeVersion(folder, file);
+        if (owner === 'shared') {
+            await rmdir(join(folder, '.' + client + '-ready')).catch(missing);
+            await rmdir(join(folder, '.' + client)).catch(missing);
         }
-        const entries = await readdir(folder);
-        if (entries.some((name) => name !== file && name !== basename(claim) && name !== basename(previousReady))) {
-            await rmdir(previousReady).catch(missing);
-            await rmdir(claim).catch(missing);
-        } else await removeVersion(folder, file);
     }
-    if (retry) await rmdir(ready).catch(missing);
+}
+
+async function retireOlderVersions(current: string, client: EngineClient) {
+    const ready = join(dirname(current), `.${client}-ready`);
+    if (await mkdir(ready, { recursive: true })) await cleanVersions(current, client);
 }
 
 export async function useInstalledEngine<T extends { success: boolean }>(
@@ -131,6 +135,8 @@ export async function useInstalledEngine<T extends { success: boolean }>(
     warn: (message: string) => void,
 ): Promise<T> {
     const folder = dirname(path);
+    // Keep an installed engine reclaimable even if its first conversion fails.
+    await mkdir(join(folder, '.' + client), { recursive: true });
     // The running process keeps its own link even if another client removes the cached path.
     const active = await mkdtemp(join(folder, `.use-${process.pid}-`));
     try {

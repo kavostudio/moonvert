@@ -16,6 +16,10 @@ type SettingsDialogProps = {
 
 export function SettingsDialog({ className }: SettingsDialogProps) {
     const request = useUnit($$engines.requested);
+    const [available, setAvailable] = useState(false);
+    useEffect(() => {
+        window.App.engines.available().then(setAvailable).catch(console.error);
+    }, []);
     const [open, setOpen] = useState(false);
 
     useEffect(() => {
@@ -32,7 +36,7 @@ export function SettingsDialog({ className }: SettingsDialogProps) {
                 </Button>
             </DialogTrigger>
             <DialogContent className="text-popover h-[354px] max-h-[calc(100%-2rem)] overflow-hidden p-0 sm:max-w-[620px]">
-                <DialogDescription className="sr-only">Manage your license and conversion engines.</DialogDescription>
+                <DialogDescription className="sr-only">Manage Moonvert settings.</DialogDescription>
                 <Tabs.Root
                     defaultValue="general"
                     orientation="vertical"
@@ -49,16 +53,18 @@ export function SettingsDialog({ className }: SettingsDialogProps) {
                                     { value: 'general', label: 'General', icon: SlidersHorizontal },
                                     { value: 'engines', label: 'Engines', icon: Blocks },
                                 ] as const
-                            ).map(({ value, label, icon: Icon }) => (
-                                <Tabs.Trigger
-                                    key={value}
-                                    value={value}
-                                    className="no-drag data-[state=active]:bg-terciary data-[state=active]:text-primary hover:bg-muted/10 focus-visible:outline-primary flex items-center gap-2.5 rounded-lg px-3 py-2 text-base"
-                                >
-                                    <Icon className="size-4" />
-                                    {label}
-                                </Tabs.Trigger>
-                            ))}
+                            )
+                                .filter(({ value }) => value === 'general' || available)
+                                .map(({ value, label, icon: Icon }) => (
+                                    <Tabs.Trigger
+                                        key={value}
+                                        value={value}
+                                        className="no-drag data-[state=active]:bg-terciary data-[state=active]:text-primary hover:bg-muted/10 focus-visible:outline-primary flex items-center gap-2.5 rounded-lg px-3 py-2 text-base"
+                                    >
+                                        <Icon className="size-4" />
+                                        {label}
+                                    </Tabs.Trigger>
+                                ))}
                         </Tabs.List>
                         <div className="mt-auto flex items-center gap-2 px-2">
                             <img alt="" className="size-8" src={logoPng} />

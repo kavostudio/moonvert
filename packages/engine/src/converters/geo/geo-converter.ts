@@ -1,3 +1,4 @@
+import { DownloadDeclined } from '../installed-engine';
 import { basename } from 'node:path';
 import type { GeoConversionRequest } from '../../conversion.types';
 import { type ConverterFunction, createProgressReporter, prepareOutputPath } from '../base/base-converter';
@@ -74,6 +75,7 @@ const convert: ConverterFunction<GeoConversionRequest> = async (request, onProgr
             message: `Conversion completed successfully${featuresMessage}`,
         };
     } catch (error) {
+        if (error instanceof DownloadDeclined) throw error;
         const errorMsg = error instanceof Error ? error.message : 'Unknown error';
         void runtime.logDebug('Geo conversion failed', { fileId, error: errorMsg });
         progress.failed(errorMsg);

@@ -1,6 +1,6 @@
 import { type BrowserWindow, ipcMain } from 'electron';
 import type { BatchConversionProgress } from '@moonvert/engine/types';
-import { EngineError, manageEngines } from '@moonvert/engine/runtime';
+import { engineErrorMessage, manageEngines } from '@moonvert/engine/runtime';
 import { engineStorage, electronConversionRuntime } from './conversion-runtime';
 import { type IPCRequest, type IPCResponse, IPCChannels, IPCEvents } from 'shared/ipc/ipc-config';
 import { conversionManager } from '@moonvert/engine/manager';
@@ -15,6 +15,7 @@ function sendBatchProgress(window: BrowserWindow | undefined, progress: BatchCon
 
 export function registerConversionHandlers(window?: BrowserWindow): void {
     let active: AbortController | undefined;
+    ipcMain.handle(IPCChannels.engines.available, () => engineStorage() !== null);
     ipcMain.handle(IPCChannels.engines.cancel, () => active?.abort());
     ipcMain.handle(IPCChannels.engines.manage, async ({ sender }, request: IPCRequest<'engines:manage'>): Promise<IPCResponse<'engines:manage'>> => {
         const storage = engineStorage();
@@ -29,13 +30,7 @@ export function registerConversionHandlers(window?: BrowserWindow): void {
             return { engines };
         } catch (error) {
             if (signal.aborted) return { error: 'Download canceled.' };
-            if (error instanceof EngineError) return { error: error.message };
-            if (error instanceof Error && 'code' in error) {
-                if (error.code === 'ENOSPC') return { error: 'Free up disk space and try again.' };
-                if (error.code === 'Z_DATA_ERROR' || error.code === 'Z_BUF_ERROR') return { error: 'The downloaded archive is damaged. Retry the download.' };
-            }
-            if (error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError')) return { error: 'Download failed. Check your connection and try again.' };
-            return { error: 'Could not access engine files. Check folder permissions and try again.' };
+            return { error: engineErrorMessage(error) };
         } finally {
             active = undefined;
         }
