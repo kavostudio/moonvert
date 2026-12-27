@@ -75,6 +75,12 @@ Run [Publish optional engines](.github/workflows/publish-engines.yml) manually o
 
 Build the modular app from the same native bundle. For modular builds, `pnpm release:app` checks both GitHub assets against the pinned sizes and hashes before packaging. For the CLI, run `node scripts/verify-engine-release.cjs dist/standalone-modular/engines.json` before shipping. Rerunning the workflow reuses matching releases and stops on mismatches. Keep older prereleases available for existing installs.
 
+### Image settings
+
+Run `moonvert formats --image-settings` to see which controls each output supports. Add `imageOptions` to an image conversion in a CLI batch, for example `{"resize":{"mode":"fit","width":1600,"height":1200},"encoding":{"mode":"quality","quality":82},"stripMetadata":true,"progressive":true}` for JPEG.
+
+JPEG, PNG and WebP support same-format processing. Resizing preserves proportions and never enlarges the source. Use `width` or `height` with `pixels`, `percentage` with `value` (1–100), or `fit` with both dimensions. JPEG and WebP accept quality from 1 to 100. Use `{"mode":"lossless"}` for WebP lossless encoding or maximum PNG compression. Omit `imageOptions` to keep the default conversion.
+
 ### Verification
 
 - **Documentation** — Check relative links and run Prettier on edited files with `--check`.

@@ -1,3 +1,5 @@
+import type { ImageConversionOptions } from './settings/image';
+export type { ImageConversionOptions } from './settings/image';
 import z from 'zod';
 
 export const ImageFileFormatZod = z.enum(['png', 'jpg', 'jpeg', 'heic', 'webp', 'tiff', 'bmp', 'ico', 'icns', 'avif']);
@@ -39,12 +41,6 @@ export type FileInfo = {
     targetFormat?: FileFormat;
 };
 
-export type ImageConversionOptions = {
-    quality: number;
-    lossless: boolean;
-    progressive: boolean;
-};
-
 export type GenericConversionRequest<T extends object, F extends FileFormat> = {
     fileId: string;
     sourcePath: string;
@@ -54,7 +50,7 @@ export type GenericConversionRequest<T extends object, F extends FileFormat> = {
 
 export type ImageConversionRequest = GenericConversionRequest<
     {
-        imageOptions?: Partial<ImageConversionOptions>;
+        imageOptions?: ImageConversionOptions;
     },
     ImageFileFormat
 >;

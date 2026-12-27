@@ -28,11 +28,11 @@ export const GeoConversionOptions = {
 } as const satisfies Partial<Record<GeoFileFormat, GeoFileFormat[]>>;
 
 export const ImageConversionOptions = {
-    png: ['jpg', 'jpeg', 'webp', 'tiff', 'bmp', 'ico', 'avif', 'icns'],
-    jpg: ['png', 'webp', 'tiff', 'bmp', 'ico', 'avif', 'icns'],
-    jpeg: ['png', 'webp', 'tiff', 'bmp', 'ico', 'avif', 'icns'],
+    png: ['jpg', 'jpeg', 'webp', 'tiff', 'bmp', 'ico', 'avif', 'icns', 'png'],
+    jpg: ['png', 'webp', 'tiff', 'bmp', 'ico', 'avif', 'icns', 'jpg', 'jpeg'],
+    jpeg: ['png', 'webp', 'tiff', 'bmp', 'ico', 'avif', 'icns', 'jpeg', 'jpg'],
     heic: ['png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp', 'ico', 'avif', 'icns'],
-    webp: ['png', 'jpg', 'jpeg', 'tiff', 'bmp', 'ico', 'avif', 'icns'],
+    webp: ['png', 'jpg', 'jpeg', 'tiff', 'bmp', 'ico', 'avif', 'icns', 'webp'],
     tiff: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'ico', 'avif', 'icns'],
     bmp: ['png', 'jpg', 'jpeg', 'webp', 'tiff', 'ico', 'avif', 'icns'],
     // ico: ['png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp', 'avif'], // Imagemagick doesn't seem to support conversion from ico

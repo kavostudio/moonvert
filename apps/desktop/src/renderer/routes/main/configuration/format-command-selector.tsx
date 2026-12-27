@@ -22,7 +22,7 @@ export function FormatCommandSelector({ targetFormat, availableTargets, onTarget
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
             const isShortcut = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k';
-            if (!isShortcut) return;
+            if (!isShortcut || document.querySelector('[role="dialog"]')) return;
 
             event.preventDefault();
             setOpen(true);
@@ -36,7 +36,7 @@ export function FormatCommandSelector({ targetFormat, availableTargets, onTarget
     }, []);
 
     return (
-        <div className="mt-8 flex items-center justify-center">
+        <div className="flex items-center justify-center">
             <Button onClick={() => setOpen(true)} size="lg" className="min-w-40 justify-between" variant={'secondary'}>
                 <span className="truncate">{selectedMetadata?.name || 'Choose format'}</span>
                 <ChevronDown className="size-5 shrink-0" />

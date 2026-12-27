@@ -34,6 +34,14 @@ const $configState = createStore<ConfigurationState>({
     },
 }).reset(reset);
 
+sample({
+    clock: [initialize, setTargetFormat],
+    source: $configState,
+    filter: (state, selection) => !selection || (selection.group === 'images' && selection.format !== state.selectedTargetFormats.images),
+    fn: () => null,
+    target: $$main.imageOptionsChanged,
+});
+
 const $groupedFiles = $$main.$appState.map((state) => groupFilesByType(state.files));
 
 const $canProceedToNextStep = combine($configState, $groupedFiles, (configState, groupedFiles) => {

@@ -25,6 +25,7 @@ import type {
     FileFormat,
     GeoFileFormat,
     ImageFileFormat,
+    ImageConversionOptions,
     VideoFileFormat,
 } from '@moonvert/engine/types';
 import { toast } from 'sonner';
@@ -113,6 +114,11 @@ const clearFiles = createEvent();
 
 const updateFileTargetFormat = createEvent<{ fileId: string; targetFormat: FileFormat } | { fileId: string; targetFormat: FileFormat }[]>();
 
+const imageOptionsChanged = createEvent<ImageConversionOptions | null>();
+const $imageOptions = createStore<ImageConversionOptions | null>(null)
+    .on(imageOptionsChanged, (_, options) => options)
+    .reset(resetWizard, clearFiles);
+
 const startConversion = createEvent();
 
 const cancelAllConversions = createEvent();
@@ -157,8 +163,10 @@ const convertFx = createEffect(async () => {
                 sourcePath: file.path,
             };
 
+            if (isConvertableImageFormat(file.format) && isImageTargetFormat(file.targetFormat)) {
+                return { ...baseRequest, sourceFormat: file.format, targetFormat: file.targetFormat, imageOptions: $imageOptions.getState() ?? undefined };
+            }
             if (
-                (isConvertableImageFormat(file.format) && isImageTargetFormat(file.targetFormat)) ||
                 (isConvertableGeoFormat(file.format) && isGeoTargetFormat(file.targetFormat)) ||
                 (isConvertableVideoFormat(file.format) && isVideoTargetFormat(file.targetFormat)) ||
                 (isConvertableAudioFormat(file.format) && isAudioTargetFormat(file.targetFormat)) ||
@@ -446,6 +454,8 @@ sample({
 
 export const $$main = {
     $appState,
+    $imageOptions,
+    imageOptionsChanged,
     $download,
     $allFilesProcessed,
 
