@@ -237,7 +237,15 @@ test('same-format compression keeps a smaller original unless a transformation i
 
 test('video settings reject unrecognized values and unsupported targets', () => {
     const job = { fileId: 'clip', sourcePath: 'clip.mp4', sourceFormat: 'mp4', targetFormat: 'mp4' };
-    for (const videoOptions of [{ quality: 'ultra' }, { resolution: 900 }, { frameRate: 0 }, { removeAudio: 'yes' }]) {
+    for (const videoOptions of [
+        { quality: 'ultra' },
+        { resolution: 900 },
+        { frameRate: 0 },
+        { removeAudio: 'yes' },
+        { maxBytes: 0 },
+        { maxBytes: 1.5 },
+        { maxBytes: 500000, quality: 'balanced' },
+    ]) {
         const { status, events } = cli(JSON.stringify({ outputDirectory: '.', conversions: [{ ...job, videoOptions }] }));
         assert.equal(status, 1);
         z.object({ type: z.literal('error') }).parse(events[0]);

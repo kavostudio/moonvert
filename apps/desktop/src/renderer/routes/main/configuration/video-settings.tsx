@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { videoCapabilities, videoOptions, type VideoOptions, type VideoTarget } from '@moonvert/engine/video-settings';
 import { useForm, useStore } from '@tanstack/react-form';
 import { useUnit } from 'effector-react';
+import { Input } from 'renderer/components/ui/input';
 import { Button } from 'renderer/components/ui/button';
 import { $$main } from '../model';
 import { SettingsDialog, SettingsSelect } from './settings-dialog';
@@ -15,7 +16,7 @@ export function VideoSettingsDialog({ format }: { format: VideoTarget }) {
     );
 }
 
-const qualityLabels = { maximum: 'Maximum quality', balanced: 'Balanced', smallest: 'Smallest file' };
+const qualityLabels = { maximum: 'Maximum quality', balanced: 'Balanced', smallest: 'Smallest file', targetSize: 'Target size' };
 
 function VideoForm({ format, options, close }: { format: VideoTarget; options: VideoOptions | null; close: () => void }) {
     const save = useUnit($$main.videoOptionsChanged);
@@ -28,7 +29,7 @@ function VideoForm({ format, options, close }: { format: VideoTarget; options: V
             close();
         },
     });
-    const { quality, resolution, frameRate, removeAudio } = useStore(form.store, (state) => state.values);
+    const { quality, maxBytes, resolution, frameRate, removeAudio } = useStore(form.store, (state) => state.values);
     return (
         <form
             className="no-drag accent-primary flex flex-col gap-4 text-base"
@@ -40,11 +41,31 @@ function VideoForm({ format, options, close }: { format: VideoTarget; options: V
             <VideoChoice
                 label="Quality"
                 fallback="Default"
-                choices={capabilities.quality}
-                value={quality}
+                choices={[...capabilities.quality, 'targetSize'] as const}
+                value={maxBytes === undefined ? quality : 'targetSize'}
                 describe={(preset) => qualityLabels[preset]}
-                onChange={(value) => form.setFieldValue('quality', value)}
+                onChange={(value) => {
+                    form.setFieldValue('quality', value === 'targetSize' ? undefined : value);
+                    form.setFieldValue('maxBytes', value === 'targetSize' ? 25_000_000 : undefined);
+                }}
             />
+            {maxBytes !== undefined && (
+                <label htmlFor="video-target-size" className="flex items-center gap-2">
+                    <span className="mr-auto">Maximum per video</span>
+                    <Input
+                        id="video-target-size"
+                        className="w-24 text-right tabular-nums"
+                        type="number"
+                        min={0.01}
+                        max={1000000}
+                        step={0.01}
+                        required
+                        value={Number.isNaN(maxBytes) ? '' : maxBytes / 1_000_000}
+                        onChange={(event) => form.setFieldValue('maxBytes', Math.round(event.target.valueAsNumber * 1_000_000))}
+                    />
+                    MB
+                </label>
+            )}
             <VideoChoice
                 label="Resolution"
                 fallback="Original"

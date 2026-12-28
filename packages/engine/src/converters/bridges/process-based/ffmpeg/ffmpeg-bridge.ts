@@ -1,7 +1,7 @@
 import type { VideoOptions } from '../../../../settings/video';
 import { abortable } from '../../../../utils/abortable';
 import { spawn } from 'node:child_process';
-import { stat } from 'node:fs/promises';
+import { copyFile, rm, stat } from 'node:fs/promises';
 import type { AudioFileFormat, AudioConversionOptions as AudioOptions, VideoFileFormat } from '../../../../conversion.types';
 import { createProgressReporter } from '../../../base/base-converter';
 import type { BridgeConversionOptions, BridgeConversionResult } from '../../bridge.types';
@@ -13,7 +13,7 @@ type ConversionResult = BridgeConversionResult<{}, {}>;
 type AudioConversionOptions = BridgeConversionOptions<AudioFileFormat, AudioFileFormat, { audioOptions?: Partial<AudioOptions> }>;
 type AudioConversionResult = BridgeConversionResult<{}, {}>;
 
-type MediaInfo = { durationMs: number; nominalRate?: number };
+type MediaInfo = { durationMs: number; audioTracks: number; nominalRate?: number };
 
 function probeMedia(ffmpegPath: string, sourcePath: string, signal: AbortSignal): Promise<MediaInfo> {
     return new Promise((resolve) => {
@@ -26,6 +26,7 @@ function probeMedia(ffmpegPath: string, sourcePath: string, signal: AbortSignal)
         });
 
         ffmpeg.on('close', () => {
+            const audioTracks = stderrOutput.match(/^\s*Stream #.*: Audio:/gm)?.length ?? 0;
             const video = stderrOutput.split('\n').find((line) => line.includes('Video:'));
             const nominalRate = Number(video?.match(/([\d.]+) tbr/)?.[1]) || undefined;
             const match = stderrOutput.match(/Duration:\s*(\d{2}):(\d{2}):(\d{2})\.(\d{2,3})/);
@@ -34,13 +35,13 @@ function probeMedia(ffmpegPath: string, sourcePath: string, signal: AbortSignal)
                 const minutes = Number.parseInt(match[2], 10);
                 const seconds = Number.parseInt(match[3], 10);
                 const centiseconds = Number.parseInt(match[4].padEnd(3, '0'), 10);
-                resolve({ durationMs: hours * 3600000 + minutes * 60000 + seconds * 1000 + centiseconds, nominalRate });
+                resolve({ durationMs: hours * 3600000 + minutes * 60000 + seconds * 1000 + centiseconds, audioTracks, nominalRate });
                 return;
             }
-            resolve({ durationMs: 0, nominalRate });
+            resolve({ durationMs: 0, audioTracks, nominalRate });
         });
 
-        ffmpeg.on('error', () => resolve({ durationMs: 0 }));
+        ffmpeg.on('error', () => resolve({ durationMs: 0, audioTracks: 0 }));
     });
 }
 
@@ -113,6 +114,7 @@ function runFfmpegProcess(params: RunFfmpegParams): { process: ReturnType<typeof
 type RunFfmpegOptions = {
     runtime: ConversionOptions['runtime'];
     args: string[];
+    progressRange?: [number, number];
     durationMs: number;
     targetPath: string;
     fileId: string;
@@ -127,7 +129,8 @@ async function runFfmpeg(options: RunFfmpegOptions): Promise<ConversionResult> {
 
     const { ffmpegPath, logDebug } = options.runtime;
 
-    progress.processing(5, `Starting ${mediaType} conversion...`);
+    const [start, end] = options.progressRange ?? [0, 100];
+    progress.processing(Math.max(5, start), `Starting ${mediaType} conversion...`);
 
     abortSignal.throwIfAborted();
     const { process: ffmpegProcess, promise } = runFfmpegProcess({
@@ -137,7 +140,7 @@ async function runFfmpeg(options: RunFfmpegOptions): Promise<ConversionResult> {
         fileId,
         durationMs,
         mediaType,
-        onProgress: (percent) => progress.processing(percent, `Converting ${mediaType}...`),
+        onProgress: (percent) => progress.processing(Math.max(5, start + Math.floor((percent * (end - start)) / 100)), `Converting ${mediaType}...`),
     });
 
     const outcome = await abortable({
@@ -151,6 +154,8 @@ async function runFfmpeg(options: RunFfmpegOptions): Promise<ConversionResult> {
     });
 
     if (!outcome.success) {
+        // Wait for FFmpeg to close the output before removing a canceled size-limited attempt.
+        if (outcome.aborted && options.progressRange) await Promise.allSettled([promise]);
         const error = outcome.aborted ? outcome.reason : outcome.error.message;
         progress.failed(error);
         return { success: false, error };
@@ -168,18 +173,48 @@ async function runFfmpeg(options: RunFfmpegOptions): Promise<ConversionResult> {
 }
 
 async function convert(options: ConversionOptions): Promise<ConversionResult> {
-    const { sourcePath, targetPath, targetFormat, onProgress, fileId, abortSignal } = options;
-    const { durationMs, nominalRate } = await probeMedia(options.runtime.ffmpegPath, sourcePath, abortSignal);
-    const args = buildVideoArgs({
-        nominalRate,
-        sourcePath,
-        targetPath,
-        sourceFormat: options.sourceFormat,
-        targetFormat,
-        encoder: options.runtime.videoEncoder,
-        videoOptions: options.videoOptions,
-    });
-    return runFfmpeg({ runtime: options.runtime, args, durationMs, targetPath, fileId, onProgress, abortSignal, mediaType: 'video' });
+    const { sourcePath, targetPath, targetFormat, sourceFormat, runtime, abortSignal, videoOptions } = options;
+    const maxBytes = videoOptions?.maxBytes;
+    if (maxBytes && sourceFormat === targetFormat && !videoOptions.removeAudio && !videoOptions.resolution && !videoOptions.frameRate) {
+        const { size } = await stat(sourcePath);
+        if (size <= maxBytes) {
+            abortSignal.throwIfAborted();
+            await copyFile(sourcePath, targetPath);
+            const output = await stat(targetPath);
+            if (!abortSignal.aborted && output.size <= maxBytes) return { success: true, outputPath: targetPath, fileSize: output.size };
+            await rm(targetPath, { force: true });
+            abortSignal.throwIfAborted();
+        }
+    }
+
+    const { durationMs, nominalRate, audioTracks } = await probeMedia(runtime.ffmpegPath, sourcePath, abortSignal);
+    abortSignal.throwIfAborted();
+    const input = { nominalRate, sourcePath, targetPath, sourceFormat, targetFormat, encoder: runtime.videoEncoder, videoOptions };
+    const run = { ...options, durationMs, mediaType: 'video' as const };
+    if (!maxBytes) return runFfmpeg({ ...run, args: buildVideoArgs(input) });
+    if (!durationMs) return { success: false, error: 'Cannot determine video duration. Choose a quality preset instead.' };
+
+    // Leave room for container overhead and budget AAC separately for every retained track.
+    const total = Math.floor(((maxBytes * 8000) / durationMs) * 0.95);
+    const tracks = videoOptions.removeAudio ? 0 : audioTracks;
+    const audio = tracks ? Math.min(128_000, Math.max(32_000, Math.floor((total * 0.15) / tracks))) : 0;
+    let video = Math.min(50_000_000, total - tracks * audio);
+    const attempts: [number, number][] = [
+        [0, 70],
+        [70, 90],
+        [90, 100],
+    ];
+    for (const progressRange of attempts) {
+        if (video < 16_000) break;
+        const args = buildVideoArgs({ ...input, bitrates: { video, audio } });
+        const result = await runFfmpeg({ ...run, args, progressRange });
+        if (!abortSignal.aborted && result.success && result.fileSize <= maxBytes) return result;
+        await rm(targetPath, { force: true });
+        abortSignal.throwIfAborted();
+        if (!result.success) return result;
+        video = Math.floor(((video * maxBytes) / result.fileSize) * 0.85);
+    }
+    return { success: false, error: 'Could not fit the video. Increase the target size or lower the resolution.' };
 }
 
 async function convertAudio(options: AudioConversionOptions): Promise<AudioConversionResult> {

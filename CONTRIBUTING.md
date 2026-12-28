@@ -87,6 +87,8 @@ For JPEG or WebP, use `"encoding": {"mode":"targetSize","maxBytes":500000}` for 
 
 Run `moonvert formats --video-settings` for supported output formats and values. For MP4 or MOV, including same-format conversion, add `"videoOptions": {"quality":"balanced","resolution":720,"frameRate":30,"removeAudio":true}` to a conversion. All fields are optional. Resolution sets a maximum without enlarging smaller clips. Frame rate caps the output at the selected rate. When removing audio is the only change and the format stays the same, Moonvert copies the encoded video stream. Omit settings to use the existing encoder defaults and keep audio.
 
+Use `"videoOptions": {"maxBytes":25000000}` for a 25 MB limit per video. Choose either `quality` or `maxBytes`. Moonvert keeps an unchanged same-format file if it already fits. Otherwise it encodes the full clip with software H.264, checks the file size and retries at a lower bitrate if needed. If the clip cannot fit, conversion fails without exporting an oversized file.
+
 ### Verification
 
 - **Documentation** — Check relative links and run Prettier on edited files with `--check`.
