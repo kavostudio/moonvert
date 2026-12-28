@@ -9,6 +9,7 @@ type GroupIconProps = {
 
 const icons = {
     images: Image,
+    pdf: FileText,
     documents: FileText,
     geospatial: MapIcon,
     books: Book,

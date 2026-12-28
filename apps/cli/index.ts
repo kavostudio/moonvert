@@ -1,3 +1,4 @@
+import { pdfCapabilities, pdfOptions } from '@moonvert/engine/pdf-settings';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -33,7 +34,7 @@ const conversion = z.union([
     file.extend({ sourceFormat: AudioFileFormatZod, targetFormat: AudioFileFormatZod, audioOptions: audioOptions.optional() }),
     file.extend({ sourceFormat: VideoFileFormatZod, targetFormat: VideoFileFormatZod, videoOptions: videoOptions.optional() }),
     file.extend({ sourceFormat: GeoFileFormatZod, targetFormat: GeoFileFormatZod }),
-    file.extend({ sourceFormat: documentFormat, targetFormat: documentFormat }),
+    file.extend({ sourceFormat: documentFormat, targetFormat: documentFormat, pdfOptions: pdfOptions.optional() }),
 ]);
 
 const batch = z.object({
@@ -58,6 +59,7 @@ function runtime(outputDirectory: string): ConversionRuntime {
     return {
         outputDirectory: resolve(outputDirectory),
         workerDirectory: join(import.meta.dirname, 'workers'),
+        pdfPath: process.platform === 'darwin' ? join(dist, 'pdf', platform, 'pdf') : undefined,
         ffmpegPath: development && !existsSync(ffmpeg) ? 'ffmpeg' : ffmpeg,
         engines: modular
             ? createEngines({
@@ -127,7 +129,8 @@ if (process.argv[2] === 'engines') {
         process.exitCode = 1;
     }
 } else if (process.argv[2] === 'formats') {
-    if (process.argv[3] === '--audio-settings') send(audioCapabilities);
+    if (process.argv[3] === '--pdf-settings') send({ pdf: pdfCapabilities });
+    else if (process.argv[3] === '--audio-settings') send(audioCapabilities);
     else if (process.argv[3] === '--video-settings') send(videoCapabilities);
     else if (process.argv[3] === '--image-settings') send(imageCapabilities);
     else send(AllowedConversionOptions);
@@ -140,7 +143,7 @@ if (process.argv[2] === 'engines') {
     }
 } else {
     console.error(
-        'Usage: moonvert formats [--image-settings | --video-settings | --audio-settings] | convert [--download-engines] < batch.json | engines [list|install|repair|remove|cleanup] [pandoc|geospatial]',
+        'Usage: moonvert formats [--image-settings | --video-settings | --audio-settings | --pdf-settings] | convert [--download-engines] < batch.json | engines [list|install|repair|remove|cleanup] [pandoc|geospatial]',
     );
     process.exitCode = 1;
 }

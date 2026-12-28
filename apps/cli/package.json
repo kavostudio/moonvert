@@ -2,7 +2,7 @@
     "name": "@moonvert/cli",
     "private": true,
     "scripts": {
-        "compile": "vite build",
+        "compile": "bash ../../scripts/build-pdf-darwin.sh && vite build",
         "build": "bash ../../scripts/build-cli-darwin.sh",
         "test:cli": "tsx --test cli.test.ts engines.test.ts",
         "test": "pnpm test:cli && tsx --test standalone.test.ts",

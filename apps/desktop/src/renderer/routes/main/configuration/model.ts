@@ -25,6 +25,7 @@ const $configState = createStore<ConfigurationState>({
     currentStepIndex: 0,
     selectedTargetFormats: {
         images: null,
+        pdf: null,
         documents: null,
         geospatial: null,
         books: null,
@@ -43,6 +44,7 @@ function resetOptionsOnFormatChange(group: FileGroup) {
     });
 }
 
+sample({ clock: initialize, fn: () => null, target: $$main.pdfOptionsChanged });
 sample({ clock: resetOptionsOnFormatChange('images'), target: $$main.imageOptionsChanged });
 sample({ clock: resetOptionsOnFormatChange('audio'), target: $$main.audioOptionsChanged });
 sample({ clock: resetOptionsOnFormatChange('videos'), target: $$main.videoOptionsChanged });
@@ -81,6 +83,7 @@ sample({
             currentStepIndex: 0,
             selectedTargetFormats: {
                 images: null,
+                pdf: null,
                 documents: null,
                 geospatial: null,
                 books: null,
@@ -91,6 +94,15 @@ sample({
         };
     },
     target: $configState,
+});
+
+// Compression is the only PDF action. Select it without a redundant format picker.
+sample({
+    clock: initialize,
+    source: $groupedFiles,
+    filter: (groups) => groups.pdf.length > 0,
+    fn: (): { group: FileGroup; format: FileFormat } => ({ group: 'pdf', format: 'pdf' }),
+    target: setTargetFormat,
 });
 
 sample({

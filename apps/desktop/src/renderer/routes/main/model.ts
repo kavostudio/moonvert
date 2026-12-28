@@ -1,3 +1,4 @@
+import type { PdfOptions } from '@moonvert/engine/pdf-settings';
 import type { AudioOptions } from '@moonvert/engine/audio-settings';
 import type { VideoOptions } from '@moonvert/engine/video-settings';
 import { createEffect, createEvent, createStore, sample } from 'effector';
@@ -126,6 +127,11 @@ const $videoOptions = createStore<VideoOptions | null>(null)
     .on(videoOptionsChanged, (_, options) => options)
     .reset(resetWizard, clearFiles);
 
+const pdfOptionsChanged = createEvent<PdfOptions | null>();
+const $pdfOptions = createStore<PdfOptions | null>(null)
+    .on(pdfOptionsChanged, (_, options) => options)
+    .reset(resetWizard, clearFiles);
+
 const audioOptionsChanged = createEvent<AudioOptions | null>();
 const $audioOptions = createStore<AudioOptions | null>(null)
     .on(audioOptionsChanged, (_, options) => options)
@@ -175,6 +181,9 @@ const convertFx = createEffect(async () => {
                 sourcePath: file.path,
             };
 
+            if (file.format === 'pdf' && file.targetFormat === 'pdf') {
+                return { ...baseRequest, sourceFormat: file.format, targetFormat: file.targetFormat, pdfOptions: $pdfOptions.getState() ?? undefined };
+            }
             if (isConvertableImageFormat(file.format) && isImageTargetFormat(file.targetFormat)) {
                 return { ...baseRequest, sourceFormat: file.format, targetFormat: file.targetFormat, imageOptions: $imageOptions.getState() ?? undefined };
             }
@@ -470,6 +479,8 @@ sample({
 
 export const $$main = {
     $appState,
+    $pdfOptions,
+    pdfOptionsChanged,
     $audioOptions,
     audioOptionsChanged,
     $videoOptions,

@@ -21,6 +21,7 @@ export function electronConversionRuntime(): ConversionRuntime {
     return {
         outputDirectory: join(app.getPath('temp'), config.tempFolders.fileDropsTempFolder),
         workerDirectory: join(root, dev ? 'node_modules/.dev/main/workers' : 'main/workers'),
+        pdfPath: process.platform === 'darwin' ? binary('pdf') : undefined,
         ffmpegPath: binary('ffmpeg'),
         engines: storage
             ? createEngines({

@@ -1,9 +1,12 @@
+import { convertPdf } from './pdf-converter';
 import type { DocumentConversionRequest } from '../../conversion.types';
 import { type ConverterFunction, createProgressReporter, generateSuggestedFileName, prepareOutputPath } from '../base/base-converter';
 import { $$pandocBridge } from '../bridges/process-based/pandoc-bridge';
 
 const convert: ConverterFunction<DocumentConversionRequest> = async (request, onProgress, abortSignal, runtime) => {
     const { fileId, sourcePath, sourceFormat, targetFormat } = request;
+    if (sourceFormat === 'pdf' && targetFormat === 'pdf') return convertPdf(request, onProgress, abortSignal, runtime);
+    if (request.pdfOptions !== undefined) return { fileId, success: false, error: 'PDF settings require PDF input and output.' };
     const progress = createProgressReporter(onProgress, fileId);
 
     if (abortSignal.aborted) {

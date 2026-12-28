@@ -47,7 +47,7 @@ export const DocumentConversionOptions = {
     md: ['docx', 'odt', 'rtf', 'html', 'tex', 'epub'],
     html: ['docx', 'odt', 'rtf', 'md', 'tex', 'epub'],
     tex: ['docx', 'odt', 'rtf', 'html', 'md'],
-    // pdf: ["docx", "odt", "rtf", "html", "md", "txt", "tex", "epub"], // Pandoc does not support conversion from txt
+    pdf: ['pdf'],
 } as const satisfies Partial<Record<DocumentFileFormat, (DocumentFileFormat | EbookFileFormat)[]>>;
 
 export const EbookConversionOptions = {
