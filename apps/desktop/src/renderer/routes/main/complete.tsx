@@ -1,4 +1,4 @@
-import { isConvertableImageFormat, isConvertableVideoFormat } from '@moonvert/engine/formats';
+import { isConvertableAudioFormat, isConvertableImageFormat, isConvertableVideoFormat } from '@moonvert/engine/formats';
 import { useState } from 'react';
 import { useUnit } from 'effector-react';
 import { FolderCheck, ArrowLeft, Plus } from 'lucide-react';
@@ -34,7 +34,8 @@ export function CompleteScreen() {
 
     const totalSizeBytes = completedFiles.reduce((sum, file) => sum + file.convertedSize, 0);
     const originalSize = completedFiles.reduce((sum, file) => sum + file.size, 0);
-    const compareSizes = originalSize > 0 && completedFiles.every((file) => isConvertableImageFormat(file.format) || isConvertableVideoFormat(file.format));
+    const compareSizes =
+        originalSize > 0 && completedFiles.every((file) => isConvertableImageFormat(file.format) || isConvertableVideoFormat(file.format) || isConvertableAudioFormat(file.format));
 
     const handleCopy = async () => {
         const filesToCopy = completedFiles.map((f) => ({

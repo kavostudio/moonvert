@@ -89,6 +89,8 @@ Run `moonvert formats --video-settings` for supported output formats and values.
 
 Use `"videoOptions": {"maxBytes":25000000}` for a 25 MB limit per video. Choose either `quality` or `maxBytes`. Moonvert keeps an unchanged same-format file if it already fits. Otherwise it encodes the full clip with software H.264, checks the file size and retries at a lower bitrate if needed. If the clip cannot fit, conversion fails without exporting an oversized file.
 
+Run `moonvert formats --audio-settings` to see supported bitrates, sample rates and size limits by format. For example, `"audioOptions": {"bitrate":128,"sampleRate":44100,"channels":2}` requests 128 kbps stereo at 44.1 kHz. Use `"maxBytes":5000000` instead of `bitrate` for a 5 MB limit per audio file. Moonvert tries lower bitrates if necessary and fails if the full recording cannot fit. WAV, AIFF and FLAC only offer sample rate and channels.
+
 ### Verification
 
 - **Documentation** — Check relative links and run Prettier on edited files with `--check`.

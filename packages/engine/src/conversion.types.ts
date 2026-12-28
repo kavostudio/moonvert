@@ -1,3 +1,4 @@
+import type { AudioOptions } from './settings/audio';
 import type { VideoOptions } from './settings/video';
 import type { ImageConversionOptions } from './settings/image';
 export type { ImageConversionOptions } from './settings/image';
@@ -74,18 +75,8 @@ export type DocumentConversionRequest = GenericConversionRequest<
 
 export type VideoConversionRequest = GenericConversionRequest<{ videoOptions?: VideoOptions }, VideoFileFormat>;
 
-export type AudioConversionOptions = {
-    bitrate?: number; // e.g., 128, 192, 256, 320 (kbps)
-    sampleRate?: number; // e.g., 44100, 48000
-    channels?: number; // 1 for mono, 2 for stereo
-};
-
-export type AudioConversionRequest = GenericConversionRequest<
-    {
-        audioOptions?: Partial<AudioConversionOptions>;
-    },
-    AudioFileFormat
->;
+export type AudioConversionOptions = AudioOptions;
+export type AudioConversionRequest = GenericConversionRequest<{ audioOptions?: AudioOptions }, AudioFileFormat>;
 
 export type StructuredConversionRequest = GenericConversionRequest<{}, StructuredFileFormat>;
 

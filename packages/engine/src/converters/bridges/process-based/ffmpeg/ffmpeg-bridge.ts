@@ -1,3 +1,4 @@
+import { audioCapabilities, supportsAudioSettings } from '../../../../settings/audio';
 import type { VideoOptions } from '../../../../settings/video';
 import { abortable } from '../../../../utils/abortable';
 import { spawn } from 'node:child_process';
@@ -10,7 +11,7 @@ import { buildAudioArgs, buildVideoArgs } from './ffmpeg-args';
 type ConversionOptions = BridgeConversionOptions<VideoFileFormat, VideoFileFormat, { videoOptions?: VideoOptions }>;
 type ConversionResult = BridgeConversionResult<{}, {}>;
 
-type AudioConversionOptions = BridgeConversionOptions<AudioFileFormat, AudioFileFormat, { audioOptions?: Partial<AudioOptions> }>;
+type AudioConversionOptions = BridgeConversionOptions<AudioFileFormat, AudioFileFormat, { audioOptions?: AudioOptions }>;
 type AudioConversionResult = BridgeConversionResult<{}, {}>;
 
 type MediaInfo = { durationMs: number; audioTracks: number; nominalRate?: number };
@@ -175,16 +176,9 @@ async function runFfmpeg(options: RunFfmpegOptions): Promise<ConversionResult> {
 async function convert(options: ConversionOptions): Promise<ConversionResult> {
     const { sourcePath, targetPath, targetFormat, sourceFormat, runtime, abortSignal, videoOptions } = options;
     const maxBytes = videoOptions?.maxBytes;
-    if (maxBytes && sourceFormat === targetFormat && !videoOptions.removeAudio && !videoOptions.resolution && !videoOptions.frameRate) {
-        const { size } = await stat(sourcePath);
-        if (size <= maxBytes) {
-            abortSignal.throwIfAborted();
-            await copyFile(sourcePath, targetPath);
-            const output = await stat(targetPath);
-            if (!abortSignal.aborted && output.size <= maxBytes) return { success: true, outputPath: targetPath, fileSize: output.size };
-            await rm(targetPath, { force: true });
-            abortSignal.throwIfAborted();
-        }
+    if (maxBytes && !videoOptions.removeAudio && !videoOptions.resolution && !videoOptions.frameRate) {
+        const copy = await copyIfFits(options, maxBytes);
+        if (copy) return copy;
     }
 
     const { durationMs, nominalRate, audioTracks } = await probeMedia(runtime.ffmpegPath, sourcePath, abortSignal);
@@ -198,30 +192,77 @@ async function convert(options: ConversionOptions): Promise<ConversionResult> {
     const total = Math.floor(((maxBytes * 8000) / durationMs) * 0.95);
     const tracks = videoOptions.removeAudio ? 0 : audioTracks;
     const audio = tracks ? Math.min(128_000, Math.max(32_000, Math.floor((total * 0.15) / tracks))) : 0;
-    let video = Math.min(50_000_000, total - tracks * audio);
+    return encodeToSize(
+        run,
+        maxBytes,
+        total - tracks * audio,
+        (rate) => (rate < 16_000 ? undefined : Math.min(50_000_000, rate)),
+        (video) => buildVideoArgs({ ...input, bitrates: { video, audio } }),
+    );
+}
+
+async function copyIfFits(options: ConversionOptions | AudioConversionOptions, maxBytes: number): Promise<ConversionResult | undefined> {
+    const { sourcePath, targetPath, abortSignal } = options;
+    if (options.sourceFormat !== options.targetFormat || (await stat(sourcePath)).size > maxBytes) return;
+    abortSignal.throwIfAborted();
+    await copyFile(sourcePath, targetPath);
+    const output = await stat(targetPath);
+    if (!abortSignal.aborted && output.size <= maxBytes) return { success: true, outputPath: targetPath, fileSize: output.size };
+    await rm(targetPath, { force: true });
+    abortSignal.throwIfAborted();
+}
+
+async function encodeToSize<Rate extends number>(
+    run: Omit<RunFfmpegOptions, 'args'>,
+    maxBytes: number,
+    budget: number,
+    chooseRate: (budget: number) => Rate | undefined,
+    buildArgs: (rate: Rate) => string[],
+): Promise<ConversionResult> {
+    const { targetPath, abortSignal } = run;
+    let bitrate = chooseRate(budget);
     const attempts: [number, number][] = [
         [0, 70],
         [70, 90],
         [90, 100],
     ];
     for (const progressRange of attempts) {
-        if (video < 16_000) break;
-        const args = buildVideoArgs({ ...input, bitrates: { video, audio } });
+        if (bitrate === undefined) break;
+        const args = buildArgs(bitrate);
         const result = await runFfmpeg({ ...run, args, progressRange });
         if (!abortSignal.aborted && result.success && result.fileSize <= maxBytes) return result;
         await rm(targetPath, { force: true });
         abortSignal.throwIfAborted();
         if (!result.success) return result;
-        video = Math.floor(((video * maxBytes) / result.fileSize) * 0.85);
+        bitrate = chooseRate(Math.floor(((bitrate * maxBytes) / result.fileSize) * 0.85));
     }
-    return { success: false, error: 'Could not fit the video. Increase the target size or lower the resolution.' };
+    return {
+        success: false,
+        error: run.mediaType === 'audio' ? 'Could not fit the audio. Increase the target size.' : 'Could not fit the video. Increase the target size or lower the resolution.',
+    };
 }
 
 async function convertAudio(options: AudioConversionOptions): Promise<AudioConversionResult> {
-    const { sourcePath, targetPath, targetFormat, onProgress, fileId, abortSignal, audioOptions } = options;
+    const { sourcePath, targetPath, targetFormat, abortSignal, audioOptions } = options;
+    const maxBytes = audioOptions?.maxBytes;
+    if (maxBytes && !audioOptions.channels && !audioOptions.sampleRate) {
+        const copy = await copyIfFits(options, maxBytes);
+        if (copy) return copy;
+    }
     const { durationMs } = await probeMedia(options.runtime.ffmpegPath, sourcePath, abortSignal);
-    const args = buildAudioArgs(sourcePath, targetPath, targetFormat, audioOptions);
-    return runFfmpeg({ runtime: options.runtime, args, durationMs, targetPath, fileId, onProgress, abortSignal, mediaType: 'audio' });
+    abortSignal.throwIfAborted();
+    const run = { ...options, durationMs, mediaType: 'audio' as const };
+    if (!maxBytes || !supportsAudioSettings(targetFormat)) return runFfmpeg({ ...run, args: buildAudioArgs(sourcePath, targetPath, targetFormat, audioOptions) });
+    if (!durationMs) return { success: false, error: 'Cannot determine audio duration. Choose a bitrate instead.' };
+
+    const rates = audioCapabilities[targetFormat].bitrates;
+    return encodeToSize(
+        run,
+        maxBytes,
+        (maxBytes * 8) / durationMs,
+        (budget) => rates.findLast((rate) => rate <= budget),
+        (bitrate) => buildAudioArgs(sourcePath, targetPath, targetFormat, { ...audioOptions, bitrate }),
+    );
 }
 
 export const $$ffmpegBridge = {

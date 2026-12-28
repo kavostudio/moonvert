@@ -78,16 +78,16 @@ export const VideoConversionOptions = {
 } as const satisfies Partial<Record<VideoFileFormat, VideoFileFormat[]>>;
 
 export const AudioConversionOptions = {
-    mp3: ['wav', 'flac', 'aac', 'm4a', 'ogg', 'wma', 'aiff', 'opus'],
-    wav: ['mp3', 'flac', 'aac', 'm4a', 'ogg', 'wma', 'aiff', 'opus'],
-    flac: ['mp3', 'wav', 'aac', 'm4a', 'ogg', 'wma', 'aiff', 'opus'],
-    aac: ['mp3', 'wav', 'flac', 'm4a', 'ogg', 'wma', 'aiff', 'opus'],
-    m4a: ['mp3', 'wav', 'flac', 'aac', 'ogg', 'wma', 'aiff', 'opus'],
-    ogg: ['mp3', 'wav', 'flac', 'aac', 'm4a', 'wma', 'aiff', 'opus'],
-    wma: ['mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg', 'aiff', 'opus'],
-    aiff: ['mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg', 'wma', 'opus'],
+    mp3: ['wav', 'flac', 'aac', 'm4a', 'ogg', 'wma', 'aiff', 'opus', 'mp3'],
+    wav: ['mp3', 'flac', 'aac', 'm4a', 'ogg', 'wma', 'aiff', 'opus', 'wav'],
+    flac: ['mp3', 'wav', 'aac', 'm4a', 'ogg', 'wma', 'aiff', 'opus', 'flac'],
+    aac: ['mp3', 'wav', 'flac', 'm4a', 'ogg', 'wma', 'aiff', 'opus', 'aac'],
+    m4a: ['mp3', 'wav', 'flac', 'aac', 'ogg', 'wma', 'aiff', 'opus', 'm4a'],
+    ogg: ['mp3', 'wav', 'flac', 'aac', 'm4a', 'wma', 'aiff', 'opus', 'ogg'],
+    wma: ['mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg', 'aiff', 'opus', 'wma'],
+    aiff: ['mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg', 'wma', 'opus', 'aiff'],
     alac: ['mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg', 'wma', 'aiff', 'opus'],
-    opus: ['mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg', 'wma', 'aiff'],
+    opus: ['mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg', 'wma', 'aiff', 'opus'],
     ape: ['mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg', 'aiff', 'opus'],
     wv: ['mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg', 'aiff', 'opus'],
 } as const satisfies Partial<Record<AudioFileFormat, AudioFileFormat[]>>;
