@@ -29,7 +29,14 @@ export function SettingsDialog({ format, group, configured, triggerText, childre
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-                <Button tabIndex={0} variant="secondary" size="lg" className="relative px-3" aria-label={label} title={label}>
+                <Button
+                    tabIndex={0}
+                    variant="secondary"
+                    size="lg"
+                    className={group === 'pdf' ? 'relative h-[26px] gap-1.5 bg-white/10 px-3 text-[13px] text-white/85 hover:bg-white/15' : 'relative px-3'}
+                    aria-label={label}
+                    title={label}
+                >
                     {triggerText}
                     <SlidersHorizontal className="size-4" />
                     {configured && <span className="bg-primary absolute top-1 right-1 size-1.5 rounded-full" />}

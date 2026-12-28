@@ -179,7 +179,7 @@ export function ConfigurationScreen() {
                                 <div
                                     className={cn(
                                         'flex items-center gap-2',
-                                        compact ? 'mt-3' : 'mt-8',
+                                        compact ? 'mt-[16px]' : 'mt-8',
                                         actions && currentGroup === 'images' && 'relative [&>button]:absolute [&>button]:left-full [&>button]:ml-2',
                                     )}
                                 >
