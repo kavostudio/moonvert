@@ -1,11 +1,9 @@
-import { useId } from 'react';
 import { videoCapabilities, videoOptions, type VideoOptions, type VideoTarget } from '@moonvert/engine/video-settings';
 import { useForm, useStore } from '@tanstack/react-form';
 import { useUnit } from 'effector-react';
-import { Input } from 'renderer/components/ui/input';
 import { Button } from 'renderer/components/ui/button';
 import { $$main } from '../model';
-import { SettingsDialog, SettingsSelect } from './settings-dialog';
+import { SettingsDialog, SettingsChoice, TargetSizeInput } from './settings-dialog';
 
 export function VideoSettingsDialog({ format }: { format: VideoTarget }) {
     const options = useUnit($$main.$videoOptions);
@@ -38,7 +36,7 @@ function VideoForm({ format, options, close }: { format: VideoTarget; options: V
                 void form.handleSubmit();
             }}
         >
-            <VideoChoice
+            <SettingsChoice
                 label="Quality"
                 fallback="Default"
                 choices={[...capabilities.quality, 'targetSize'] as const}
@@ -49,24 +47,8 @@ function VideoForm({ format, options, close }: { format: VideoTarget; options: V
                     form.setFieldValue('maxBytes', value === 'targetSize' ? 25_000_000 : undefined);
                 }}
             />
-            {maxBytes !== undefined && (
-                <label htmlFor="video-target-size" className="flex items-center gap-2">
-                    <span className="mr-auto">Maximum per video</span>
-                    <Input
-                        id="video-target-size"
-                        className="w-24 text-right tabular-nums"
-                        type="number"
-                        min={0.01}
-                        max={1000000}
-                        step={0.01}
-                        required
-                        value={Number.isNaN(maxBytes) ? '' : maxBytes / 1_000_000}
-                        onChange={(event) => form.setFieldValue('maxBytes', Math.round(event.target.valueAsNumber * 1_000_000))}
-                    />
-                    MB
-                </label>
-            )}
-            <VideoChoice
+            {maxBytes !== undefined && <TargetSizeInput unit="video" maxBytes={maxBytes} onChange={(size) => form.setFieldValue('maxBytes', size)} />}
+            <SettingsChoice
                 label="Resolution"
                 fallback="Original"
                 choices={capabilities.resolution}
@@ -74,7 +56,7 @@ function VideoForm({ format, options, close }: { format: VideoTarget; options: V
                 describe={(height) => (height === 2160 ? 'Up to 4K' : `Up to ${height}p`)}
                 onChange={(value) => form.setFieldValue('resolution', value)}
             />
-            <VideoChoice
+            <SettingsChoice
                 label="Frame rate"
                 fallback="Original"
                 choices={capabilities.frameRate}
@@ -102,31 +84,5 @@ function VideoForm({ format, options, close }: { format: VideoTarget; options: V
                 </Button>
             </div>
         </form>
-    );
-}
-
-type VideoChoiceProps<T extends number | string> = {
-    label: string;
-    fallback: string;
-    choices: readonly T[];
-    value: T | undefined;
-    describe: (value: T) => string;
-    onChange: (value: T | undefined) => void;
-};
-
-function VideoChoice<T extends number | string>({ label, fallback, choices, value, describe, onChange }: VideoChoiceProps<T>) {
-    const id = useId();
-    return (
-        <div className="flex items-center justify-between">
-            <label htmlFor={id}>{label}</label>
-            <SettingsSelect id={id} value={value ?? ''} onChange={(event) => onChange(choices.find((choice) => String(choice) === event.target.value))}>
-                <option value="">{fallback}</option>
-                {choices.map((choice) => (
-                    <option key={choice} value={choice}>
-                        {describe(choice)}
-                    </option>
-                ))}
-            </SettingsSelect>
-        </div>
     );
 }

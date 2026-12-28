@@ -294,3 +294,39 @@ test('muting preserves non-audio tracks and a frame rate cap preserves gaps', as
     assert.equal(frameCount(sparse.tempPath), 36);
     assert.equal(frameCount(capped.tempPath), 30);
 });
+
+test('audio settings preserve full tracks, enforce byte limits and clean up oversize files', async (t) => {
+    const cwd = await mkdtemp(join(tmpdir(), 'moonvert-audio-'));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const root = resolve('../../dist/standalone');
+    const ffmpeg = join(root, 'ffmpeg/darwin-arm64/ffmpeg');
+    const sourcePath = join(cwd, 'track.mp3');
+    execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=5', '-ac', '2', '-b:a', '320k', sourcePath]);
+    const original = await readFile(sourcePath);
+    const job = { sourcePath, sourceFormat: 'mp3', targetFormat: 'mp3' };
+    const conversions = [
+        { ...job, fileId: 'limit', audioOptions: { maxBytes: 100000, channels: 1, sampleRate: 48000 } },
+        { ...job, fileId: 'preset', audioOptions: { bitrate: 96, channels: 2, sampleRate: 44100 } },
+        { ...job, fileId: 'copy', audioOptions: { maxBytes: original.length } },
+        { ...job, fileId: 'impossible', audioOptions: { maxBytes: 40000 } },
+    ];
+    const child = spawnSync(join(root, 'moonvert'), ['convert'], { cwd, input: JSON.stringify({ outputDirectory: cwd, conversions }), encoding: 'utf8' });
+    assert.equal(child.status, 1, child.stderr);
+    const success = z.object({ success: z.literal(true), tempPath: z.string() });
+    const {
+        results: [limit, preset, copy],
+    } = z
+        .object({ results: z.tuple([success, success, success, z.object({ success: z.literal(false), error: z.string().regex(/target size/) })]) })
+        .parse(JSON.parse(child.stdout.trim().split('\n').at(-1) ?? ''));
+    assert.ok((await stat(limit.tempPath)).size <= 100000);
+    for (const result of [limit, preset]) {
+        const decoded = spawnSync(ffmpeg, ['-hide_banner', '-i', result.tempPath, '-f', 'null', '-'], { encoding: 'utf8' });
+        assert.equal(decoded.status, 0, decoded.stderr);
+        const info = decoded.stderr.split('Stream mapping:')[0];
+        assert.match(info, /Duration: 00:00:05\./);
+        assert.match(info, result === limit ? /48000 Hz, mono/ : /44100 Hz, stereo, .*96 kb\/s/);
+    }
+    assert.deepEqual(await readFile(copy.tempPath), original);
+    assert.deepEqual(await readFile(sourcePath), original);
+    assert.equal((await readdir(cwd)).length, 4);
+});

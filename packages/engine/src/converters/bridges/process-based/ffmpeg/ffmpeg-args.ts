@@ -222,7 +222,7 @@ export function buildVideoArgs({ bitrates, nominalRate, sourcePath, targetPath, 
     return args;
 }
 
-export function buildAudioArgs(sourcePath: string, targetPath: string, targetFormat: AudioFileFormat, options?: Partial<AudioOptions>): string[] {
+export function buildAudioArgs(sourcePath: string, targetPath: string, targetFormat: AudioFileFormat, options?: AudioOptions): string[] {
     const args = ['-y', '-i', sourcePath];
     const preset = AUDIO_PRESETS[targetFormat];
 
@@ -231,6 +231,7 @@ export function buildAudioArgs(sourcePath: string, targetPath: string, targetFor
         return args;
     }
 
+    if (options) args.push('-vn');
     args.push('-c:a', preset.codec);
 
     if (preset.bitrateFlag && preset.defaultBitrate) {

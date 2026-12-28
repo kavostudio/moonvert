@@ -254,3 +254,19 @@ test('video settings reject unrecognized values and unsupported targets', () => 
     const { results } = z.object({ results: z.tuple([z.object({ success: z.literal(false), error: z.string() })]) }).parse(events.at(-1));
     assert.match(results[0].error, /MP4 or MOV/);
 });
+
+test('audio settings reject invalid values and incompatible formats', () => {
+    const job = { fileId: 'audio', sourcePath: 'input.wav', sourceFormat: 'wav', targetFormat: 'mp3' };
+    for (const audioOptions of [{ bitrate: 128, maxBytes: 500000 }, { maxBytes: -1 }, { channels: 3 }, { sampleRate: '44100' }]) {
+        const { status, events } = cli(JSON.stringify({ outputDirectory: '.', conversions: [{ ...job, audioOptions }] }));
+        assert.equal(status, 1);
+        z.object({ type: z.literal('error') }).parse(events[0]);
+    }
+    const conversions = [
+        { ...job, fileId: 'lossless', targetFormat: 'flac', audioOptions: { maxBytes: 500000 } },
+        { ...job, fileId: 'rate', targetFormat: 'opus', audioOptions: { sampleRate: 44100 } },
+        { ...job, fileId: 'bitrate', targetFormat: 'ogg', audioOptions: { bitrate: 320 } },
+    ];
+    const { events } = cli(JSON.stringify({ outputDirectory: '.', conversions }));
+    z.object({ results: z.array(z.object({ success: z.literal(false), error: z.string().regex(/Invalid audio settings/) })).length(3) }).parse(events.at(-1));
+});

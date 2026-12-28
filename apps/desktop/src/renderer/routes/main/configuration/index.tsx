@@ -1,5 +1,7 @@
 import { useUnit } from 'effector-react';
 import { supportsImageSettings } from '@moonvert/engine/image-settings';
+import { supportsAudioSettings } from '@moonvert/engine/audio-settings';
+import { AudioSettingsDialog } from './audio-settings';
 import { supportsVideoSettings } from '@moonvert/engine/video-settings';
 import { VideoSettingsDialog } from './video-settings';
 import { ImageSettingsDialog } from './image-settings';
@@ -129,6 +131,9 @@ export function ConfigurationScreen() {
                                         }
                                         targetFormat={selectedFormat || ''}
                                     />
+                                    {currentGroup === 'audio' && selectedFormat && supportsAudioSettings(selectedFormat) && (
+                                        <AudioSettingsDialog key={selectedFormat} format={selectedFormat} />
+                                    )}
                                     {currentGroup === 'videos' && selectedFormat && supportsVideoSettings(selectedFormat) && (
                                         <VideoSettingsDialog key={selectedFormat} format={selectedFormat} />
                                     )}

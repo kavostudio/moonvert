@@ -1,3 +1,4 @@
+import { audioSettingsFor, supportsAudioSettings } from '../../settings/audio';
 import type { AudioConversionRequest } from '../../conversion.types';
 import { type ConverterFunction, createProgressReporter, generateSuggestedFileName, prepareOutputPath } from '../base/base-converter';
 import { $$ffmpegBridge } from '../bridges/process-based/ffmpeg/ffmpeg-bridge';
@@ -16,6 +17,13 @@ const convert: ConverterFunction<AudioConversionRequest> = async (request, onPro
 
     progress.processing(0, 'Starting audio conversion...');
 
+    const settings = supportsAudioSettings(targetFormat) ? audioSettingsFor(targetFormat).optional().safeParse(audioOptions) : null;
+    if (audioOptions !== undefined && !settings?.success) {
+        const error = 'Invalid audio settings for this output format.';
+        progress.failed(error);
+        return { fileId, success: false, error };
+    }
+
     const outputPath = await prepareOutputPath(sourcePath, targetFormat, runtime.outputDirectory);
 
     const result = await $$ffmpegBridge.convertAudio({
@@ -27,7 +35,7 @@ const convert: ConverterFunction<AudioConversionRequest> = async (request, onPro
         fileId,
         abortSignal,
         runtime,
-        audioOptions,
+        audioOptions: settings?.data,
     });
 
     if (!result.success) {

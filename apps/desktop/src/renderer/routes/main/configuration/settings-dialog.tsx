@@ -1,5 +1,6 @@
 import { ChevronDown, SlidersHorizontal } from 'lucide-react';
-import { useState, type ReactNode, type ComponentProps } from 'react';
+import { Input } from 'renderer/components/ui/input';
+import { useId, useState, type ReactNode, type ComponentProps } from 'react';
 import { Button } from 'renderer/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from 'renderer/components/ui/dialog';
 
@@ -16,13 +17,13 @@ export function SettingsSelect(props: ComponentProps<'select'>) {
 
 type SettingsDialogProps = {
     format: string;
-    group: 'images' | 'videos';
+    group: 'images' | 'videos' | 'audio';
     configured: boolean;
     children: (close: () => void) => ReactNode;
 };
 
 export function SettingsDialog({ format, group, configured, children }: SettingsDialogProps) {
-    const label = group === 'images' ? 'Image settings' : 'Video settings';
+    const label = { images: 'Image settings', videos: 'Video settings', audio: 'Audio settings' }[group];
     const [open, setOpen] = useState(false);
     return (
         <Dialog open={open} onOpenChange={setOpen}>
@@ -34,9 +35,56 @@ export function SettingsDialog({ format, group, configured, children }: Settings
             </DialogTrigger>
             <DialogContent className="text-popover max-h-[calc(100%-2rem)] overflow-y-auto sm:max-w-[400px]">
                 <DialogTitle>{format.toUpperCase()} settings</DialogTitle>
-                <DialogDescription className="text-muted -mt-2">Applies to all {group} in this batch.</DialogDescription>
+                <DialogDescription className="text-muted -mt-2">Applies to all {group === 'audio' ? 'audio files' : group} in this batch.</DialogDescription>
                 {children(() => setOpen(false))}
             </DialogContent>
         </Dialog>
+    );
+}
+
+type SettingsChoiceProps<T extends number | string> = {
+    label: string;
+    fallback: string;
+    choices: readonly T[];
+    value: T | undefined;
+    describe: (value: T) => string;
+    onChange: (value: T | undefined) => void;
+};
+
+export function SettingsChoice<T extends number | string>({ label, fallback, choices, value, describe, onChange }: SettingsChoiceProps<T>) {
+    const id = useId();
+    return (
+        <div className="flex items-center justify-between">
+            <label htmlFor={id}>{label}</label>
+            <SettingsSelect id={id} value={value ?? ''} onChange={(event) => onChange(choices.find((choice) => String(choice) === event.target.value))}>
+                <option value="">{fallback}</option>
+                {choices.map((choice) => (
+                    <option key={choice} value={choice}>
+                        {describe(choice)}
+                    </option>
+                ))}
+            </SettingsSelect>
+        </div>
+    );
+}
+
+export function TargetSizeInput({ unit, maxBytes, onChange }: { unit: 'video' | 'audio file'; maxBytes: number; onChange: (size: number) => void }) {
+    const id = useId();
+    return (
+        <label htmlFor={id} className="flex items-center gap-2">
+            <span className="mr-auto">Maximum per {unit}</span>
+            <Input
+                id={id}
+                className="w-24 text-right tabular-nums"
+                type="number"
+                min={0.01}
+                max={1000000}
+                step={0.01}
+                required
+                value={Number.isNaN(maxBytes) ? '' : maxBytes / 1_000_000}
+                onChange={(event) => onChange(Math.round(event.target.valueAsNumber * 1_000_000))}
+            />
+            MB
+        </label>
     );
 }

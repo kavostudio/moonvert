@@ -1,3 +1,4 @@
+import type { AudioOptions } from '@moonvert/engine/audio-settings';
 import type { VideoOptions } from '@moonvert/engine/video-settings';
 import { createEffect, createEvent, createStore, sample } from 'effector';
 import {
@@ -125,6 +126,11 @@ const $videoOptions = createStore<VideoOptions | null>(null)
     .on(videoOptionsChanged, (_, options) => options)
     .reset(resetWizard, clearFiles);
 
+const audioOptionsChanged = createEvent<AudioOptions | null>();
+const $audioOptions = createStore<AudioOptions | null>(null)
+    .on(audioOptionsChanged, (_, options) => options)
+    .reset(resetWizard, clearFiles);
+
 const startConversion = createEvent();
 
 const cancelAllConversions = createEvent();
@@ -175,9 +181,11 @@ const convertFx = createEffect(async () => {
             if (isConvertableVideoFormat(file.format) && isVideoTargetFormat(file.targetFormat)) {
                 return { ...baseRequest, sourceFormat: file.format, targetFormat: file.targetFormat, videoOptions: $videoOptions.getState() ?? undefined };
             }
+            if (isConvertableAudioFormat(file.format) && isAudioTargetFormat(file.targetFormat)) {
+                return { ...baseRequest, sourceFormat: file.format, targetFormat: file.targetFormat, audioOptions: $audioOptions.getState() ?? undefined };
+            }
             if (
                 (isConvertableGeoFormat(file.format) && isGeoTargetFormat(file.targetFormat)) ||
-                (isConvertableAudioFormat(file.format) && isAudioTargetFormat(file.targetFormat)) ||
                 (isConvertableStructuredFormat(file.format) && isStructuredTargetFormat(file.targetFormat)) ||
                 ((isConvertableDocumentFormat(file.format) || isConvertableEbookFormat(file.format)) &&
                     (isDocumentTargetFormat(file.targetFormat) || isEbookTargetFormat(file.targetFormat)))
@@ -462,6 +470,8 @@ sample({
 
 export const $$main = {
     $appState,
+    $audioOptions,
+    audioOptionsChanged,
     $videoOptions,
     videoOptionsChanged,
     $imageOptions,

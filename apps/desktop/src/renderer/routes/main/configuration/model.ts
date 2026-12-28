@@ -44,6 +44,7 @@ function resetOptionsOnFormatChange(group: FileGroup) {
 }
 
 sample({ clock: resetOptionsOnFormatChange('images'), target: $$main.imageOptionsChanged });
+sample({ clock: resetOptionsOnFormatChange('audio'), target: $$main.audioOptionsChanged });
 sample({ clock: resetOptionsOnFormatChange('videos'), target: $$main.videoOptionsChanged });
 
 const $groupedFiles = $$main.$appState.map((state) => groupFilesByType(state.files));
