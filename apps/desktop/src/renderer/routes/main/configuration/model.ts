@@ -129,6 +129,14 @@ sample({
     target: $configState,
 });
 
+sample({
+    clock: initialize,
+    source: $groupedFiles,
+    filter: ({ documents }) => documents.length > 0 && documents.every((file) => file.format === 'pptx' || file.format === 'xlsx'),
+    fn: (): { group: FileGroup; format: FileFormat } => ({ group: 'documents', format: 'pdf' }),
+    target: setTargetFormat,
+});
+
 // Keep compression as the default for PDF inputs.
 sample({
     clock: initialize,

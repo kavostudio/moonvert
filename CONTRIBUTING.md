@@ -55,7 +55,7 @@ pnpm dev
 
 `pnpm build` and `pnpm build:cli` reuse verified binaries offline. On a fresh checkout, sign in with `gh auth login` so the [installer](scripts/native-bundle.sh) can fetch and verify a matching bundle. Use `BUILD_TYPE=light pnpm build` to skip native tools.
 
-- **Build locally** with `pnpm build:binaries` on Apple Silicon with Xcode Command Line Tools. Use this when no matching bundle is available.
+- **Build locally** with `pnpm build:binaries` on Apple Silicon with Xcode Command Line Tools and Rust (CI uses 1.93.0). The [Office build](scripts/build-office2pdf-darwin.sh) compiles the pinned source with its Cargo lockfile. Using a verified bundle requires no Rust toolchain.
 - **Refresh an expired bundle** by running the [native workflow](.github/workflows/native-dependencies.yml) on `main` or `release/v2.0.0`.
 - **Update dependencies** by checking upstream signatures or checksums before changing [archive pins](scripts/native-sources.lock), [Python wheels](packages/engine/python/requirements.txt) or [AV1 build tools](scripts/ffmpeg-requirements.txt). Node also has an [executable pin](scripts/build-cli-darwin.sh).
 
@@ -63,17 +63,17 @@ Run `bash scripts/check-native-binaries.sh` to test installed tools. Test VideoT
 
 ### Modular builds
 
-On Apple Silicon, use `BUILD_TYPE=modular pnpm build:cli` for `dist/standalone-modular` or `BUILD_TYPE=modular pnpm build` for `dist/modular`. Both keep FFmpeg and omit Pandoc and the geospatial helper. Building still requires the full native bundle to pin the optional executables.
+On Apple Silicon, use `BUILD_TYPE=modular pnpm build:cli` for `dist/standalone-modular` or `BUILD_TYPE=modular pnpm build` for `dist/modular`. Both keep FFmpeg and omit office2pdf, Pandoc and the geospatial helper. Building still requires the full native bundle to pin the optional executables.
 
 In modular builds, Electron asks before downloading a missing engine. The CLI requires `moonvert convert --download-engines < batch.json`. Both reuse verified copies offline. Run `pnpm test:standalone` to test both layouts with a temporary home directory.
 
-Manage downloads in **Settings → Engines** or use `moonvert engines list`, `moonvert engines install pandoc`, `moonvert engines repair pandoc` and `moonvert engines remove pandoc`. Use `moonvert engines cleanup pandoc` to remove unused versions. Use `geospatial` for the map converter. Both clients share the same files, so removing an engine affects both.
+Manage downloads in **Settings → Engines** or use `moonvert engines list`, `moonvert engines install pandoc`, `moonvert engines repair pandoc` and `moonvert engines remove pandoc`. Use `moonvert engines cleanup pandoc` to remove unused versions. Use `geospatial` for maps and `office2pdf` for DOCX, PPTX and XLSX to PDF. Both clients share the same files, so removing an engine affects both.
 
 #### Publishing optional engines
 
-Run [Publish optional engines](.github/workflows/publish-engines.yml) manually on `main` or `release/v2.0.0` after the native build. The workflow must exist on the default branch. It uses the GitHub Actions token to publish both archives as a prerelease. No engine signing key is needed.
+Run [Publish optional engines](.github/workflows/publish-engines.yml) manually on `main` or `release/v2.0.0` after the native build. The workflow must exist on the default branch. It uses the GitHub Actions token to publish the archives as a prerelease. No engine signing key is needed.
 
-Build the modular app from the same native bundle. For modular builds, `pnpm release:app` checks both GitHub assets against the pinned sizes and hashes before packaging. For the CLI, run `node scripts/verify-engine-release.cjs dist/standalone-modular/engines.json` before shipping. Rerunning the workflow reuses matching releases and stops on mismatches. Keep older prereleases available for existing installs.
+Build the modular app from the same native bundle. For modular builds, `pnpm release:app` checks all engine assets against the pinned sizes and hashes before packaging. For the CLI, run `node scripts/verify-engine-release.cjs dist/standalone-modular/engines.json` before shipping. Rerunning the workflow reuses matching releases and stops on mismatches. Keep older prereleases available for existing installs.
 
 ### Image settings
 

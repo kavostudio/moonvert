@@ -8,22 +8,11 @@ import type { BridgeConversionOptions, BridgeConversionResult } from '../bridge.
 type ConversionOptions = BridgeConversionOptions<DocumentFileFormat | EbookFileFormat, DocumentFileFormat | EbookFileFormat>;
 type ConversionResult = BridgeConversionResult<{}, {}>;
 
-const FORMAT_MAP: Record<DocumentFileFormat | EbookFileFormat, string> = {
-    md: 'markdown',
-    docx: 'docx',
-    odt: 'odt',
-    rtf: 'rtf',
-    txt: 'txt',
-    html: 'html',
-    tex: 'latex',
-    pdf: 'pdf',
-    epub: 'epub',
-    mobi: 'epub', // Pandoc doesn't support mobi directly, convert via epub
-    azw3: 'epub',
-};
-
 function mapFormatToPandoc(format: DocumentFileFormat | EbookFileFormat): string {
-    return FORMAT_MAP[format] || format;
+    if (format === 'md') return 'markdown';
+    if (format === 'tex') return 'latex';
+    if (format === 'mobi') return 'epub';
+    return format;
 }
 
 type RunPandocParams = {

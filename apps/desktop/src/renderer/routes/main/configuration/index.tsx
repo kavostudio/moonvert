@@ -105,7 +105,10 @@ export function ConfigurationScreen() {
     const selectedFormat = selectedTargetFormats[currentGroup];
     const isPdf = currentGroup === 'pdf';
     const exporting = isPdf && selectedFormat !== 'pdf';
-    const availableTargets = getAvailableTargetFormats(currentGroup).filter((format) => !isPdf || format !== 'pdf');
+    const availableTargets = getAvailableTargetFormats(currentGroup).filter((format) => {
+        if (isPdf) return format !== 'pdf';
+        return currentGroup !== 'documents' || currentGroupFiles.some((file) => canConvertFileToFormat(file, format));
+    });
     const modes = [
         {
             label: isPdf ? 'Convert' : (actions?.individualLabel ?? 'Convert'),
@@ -221,6 +224,9 @@ export function ConfigurationScreen() {
                                         <ImageSettingsDialog key={selectedFormat} format={selectedFormat} />
                                     )}
                                 </div>
+                                {currentGroup === 'documents' && selectedFormat === 'pdf' && (
+                                    <p className="mt-2 text-[12px] text-white/75">Office to PDF · Beta. Check the layout before sharing.</p>
+                                )}
                                 {exporting && (
                                     <p className="mt-2 text-[12px] text-white/75">
                                         {selectedFormat === 'txt' ? 'Selectable text only. Scanned pages need OCR.' : 'Multiple pages save as a ZIP with one image per page.'}

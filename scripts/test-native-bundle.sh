@@ -10,7 +10,7 @@ cp packages/engine/python/{convert_geo.py,requirements.txt} "$root/packages/engi
 cp .github/workflows/native-dependencies.yml "$root/.github/workflows/"
 cd "$root"
 
-for file in node/darwin-arm64/{node,LICENSE} ffmpeg/darwin-arm64/ffmpeg pandoc/darwin-arm64/pandoc python/darwin/convert_geo; do
+for file in node/darwin-arm64/{node,LICENSE} ffmpeg/darwin-arm64/ffmpeg pandoc/darwin-arm64/pandoc office2pdf/darwin-arm64/office2pdf python/darwin/convert_geo; do
   mkdir -p "dist/$(dirname "$file")"
   echo fixture > "dist/$file"
   chmod +x "dist/$file"
@@ -28,7 +28,7 @@ case "$1" in
     echo "123 abc main" ;;
   run)
     # gh run download receives its destination as the final argument.
-    tar -czf "${!#}/moonvert-darwin-arm64-abc.tar.gz" -C "${BUNDLE:-original}" native.sha256 node ffmpeg pandoc python ;;
+    tar -czf "${!#}/moonvert-darwin-arm64-abc.tar.gz" -C "${BUNDLE:-original}" native.sha256 node ffmpeg pandoc office2pdf python ;;
   attestation)
     [[ "$*" == *"--signer-workflow kavostudio/moonvert/.github/workflows/native-dependencies.yml --source-ref refs/heads/main --source-digest abc" ]]
     [[ ${REJECT:-0} == 0 ]] ;;

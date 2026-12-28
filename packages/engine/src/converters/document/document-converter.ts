@@ -1,6 +1,7 @@
 import { convertPdf } from './pdf-converter';
 import type { DocumentConversionRequest } from '../../conversion.types';
 import { type ConverterFunction, createProgressReporter, generateSuggestedFileName, prepareOutputPath } from '../base/base-converter';
+import { convertOffice } from '../bridges/process-based/office-bridge';
 import { $$pandocBridge } from '../bridges/process-based/pandoc-bridge';
 
 const convert: ConverterFunction<DocumentConversionRequest> = async (request, onProgress, abortSignal, runtime) => {
@@ -21,16 +22,16 @@ const convert: ConverterFunction<DocumentConversionRequest> = async (request, on
 
     const outputPath = await prepareOutputPath(sourcePath, targetFormat, runtime.outputDirectory);
 
-    const result = await $$pandocBridge.convert({
+    const options = {
         sourcePath,
         targetPath: outputPath,
         sourceFormat,
-        targetFormat,
         onProgress,
         fileId,
         abortSignal,
         runtime,
-    });
+    };
+    const result = targetFormat === 'pdf' ? await convertOffice({ ...options, targetFormat }) : await $$pandocBridge.convert({ ...options, targetFormat });
 
     if (!result.success) {
         const errorMsg = result.error || 'Conversion failed';

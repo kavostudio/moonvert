@@ -53,6 +53,8 @@ MP3, WAV, FLAC, AAC, M4A, OGG, WMA, AIFF, ALAC, Opus, APE, WV
 
 DOCX, ODT, RTF, Markdown, HTML, LaTeX
 
+**Office to PDF (Beta)** — Convert DOCX, PPTX and XLSX locally. Check page breaks and formatting before sharing.
+
 ### Books
 
 EPUB, MOBI, AZW3
@@ -69,6 +71,7 @@ JSON, YAML, PLIST, TOML
 
 - **[FFmpeg](https://ffmpeg.org)** — Video and audio processing
 - **[ImageMagick](https://imagemagick.org)** — Image conversion
+- **[office2pdf](https://github.com/developer0hye/office2pdf)** — Office to PDF
 - **[Pandoc](https://pandoc.org)** — Document conversion
 - **[GeoPandas](https://geopandas.org)** — Geospatial data processing
 - **[Electron](https://www.electronjs.org)** — Cross-platform desktop framework

@@ -11,7 +11,7 @@ import { createEngines, resolveEngineStorage, manageEngines, type EngineAction }
 const bytes = Buffer.from('fake executable');
 const digest = createHash('sha256').update(bytes).digest('hex');
 const script = resolve('../../scripts/package-engines.cjs');
-const entries = ['pandoc/darwin-arm64/pandoc', 'python/darwin/convert_geo'];
+const entries = ['pandoc/darwin-arm64/pandoc', 'python/darwin/convert_geo', 'office2pdf/darwin-arm64/office2pdf'];
 const remove = { action: 'remove', engine: 'pandoc' } as const;
 const install = { action: 'install', engine: 'pandoc' } as const;
 const success = async () => ({ success: true });

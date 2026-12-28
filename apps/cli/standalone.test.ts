@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { z } from 'zod';
 
-test('the relocated helper runs all five engines without checkout dependencies', async (t) => {
+test('the relocated helper runs bundled engines without checkout dependencies', async (t) => {
     const cwd = await mkdtemp(join(tmpdir(), 'moonvert standalone '));
     t.after(() => rm(cwd, { recursive: true, force: true }));
     const root = join(cwd, 'Moonvert Helper');
@@ -22,7 +22,8 @@ test('the relocated helper runs all five engines without checkout dependencies',
     await writeFile(join(cwd, 'input.json'), '{"name":"Moonvert"}');
     await writeFile(join(cwd, 'input.geojson'), '{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[10,20]}}');
 
-    const formats = { png: 'jpg', wav: 'mp3', md: 'html', json: 'yaml', geojson: 'gpkg' };
+    execFileSync(join(root, 'pandoc/darwin-arm64/pandoc'), ['input.md', '-o', 'input.pptx'], options);
+    const formats = { pptx: 'pdf', png: 'jpg', wav: 'mp3', md: 'html', json: 'yaml', geojson: 'gpkg' };
     const conversions = Object.entries(formats).map(([sourceFormat, targetFormat]) => ({
         fileId: sourceFormat,
         sourcePath: `input.${sourceFormat}`,
@@ -47,6 +48,7 @@ test('the relocated helper runs all five engines without checkout dependencies',
     );
     for (const { fileId, tempPath } of results) {
         assert.ok((await stat(tempPath)).size > 0);
+        if (fileId === 'pptx') assert.equal((await readFile(tempPath)).subarray(0, 5).toString(), '%PDF-');
         if (fileId === 'json') assert.equal((await readFile(tempPath, 'utf8')).trim(), 'name: Moonvert');
     }
 });
@@ -57,12 +59,13 @@ test('modular builds isolate missing engines and verify installed copies offline
     if (process.env.BUILD_TYPE !== 'modular') execFileSync('bash', ['../../scripts/build-cli-darwin.sh'], { env: { ...process.env, BUILD_TYPE: 'modular' } });
     const root = join(cwd, 'Moonvert Helper');
     execFileSync('cp', ['-cR', '../../dist/standalone-modular', root]);
-    for (const folder of ['pandoc', 'python']) await assert.rejects(stat(join(root, folder)), { code: 'ENOENT' });
+    for (const folder of ['pandoc', 'python', 'office2pdf']) await assert.rejects(stat(join(root, folder)), { code: 'ENOENT' });
     await stat(join(root, 'ffmpeg/darwin-arm64/ffmpeg'));
     await writeFile(join(cwd, 'input.md'), '# Moonvert');
     await writeFile(join(cwd, 'input.json'), '{"name":"Moonvert"}');
     await writeFile(join(cwd, 'input.geojson'), '{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[10,20]}}');
-    const conversions = Object.entries({ md: 'html', geojson: 'gpkg', json: 'yaml' }).map(([sourceFormat, targetFormat]) => ({
+    execFileSync(resolve('../../dist/pandoc/darwin-arm64/pandoc'), ['input.md', '-o', 'input.docx'], { cwd });
+    const conversions = Object.entries({ md: 'html', geojson: 'gpkg', json: 'yaml', docx: 'pdf' }).map(([sourceFormat, targetFormat]) => ({
         fileId: sourceFormat,
         sourcePath: `input.${sourceFormat}`,
         sourceFormat,
@@ -80,12 +83,13 @@ test('modular builds isolate missing engines and verify installed copies offline
         if (child.error) throw child.error;
         assert.equal(child.status, status, child.stderr);
         const result = z.discriminatedUnion('success', [z.object({ success: z.literal(false), error: z.string() }), z.object({ success: z.literal(true), tempPath: z.string() })]);
-        return z.object({ type: z.literal('result'), results: z.array(result).length(3) }).parse(JSON.parse(child.stdout.trim().split('\n').pop() ?? '')).results;
+        return z.object({ type: z.literal('result'), results: z.array(result).length(conversions.length) }).parse(JSON.parse(child.stdout.trim().split('\n').pop() ?? '')).results;
     }
 
-    const [doc, geo, json] = convert(1);
+    const [doc, geo, json, office] = convert(1);
     assert.ok(!doc.success && doc.error.includes('Pandoc engine is missing'));
     assert.ok(!geo.success && geo.error.includes('Geospatial engine is missing'));
+    assert.ok(!office.success && office.error.includes('Office engine is missing'));
     assert.ok(json.success);
     assert.equal((await readFile(json.tempPath, 'utf8')).trim(), 'name: Moonvert');
 
@@ -93,6 +97,7 @@ test('modular builds isolate missing engines and verify installed copies offline
     for (const [name, entry] of [
         ['pandoc', 'pandoc/darwin-arm64/pandoc'],
         ['geospatial', 'python/darwin/convert_geo'],
+        ['office2pdf', 'office2pdf/darwin-arm64/office2pdf'],
     ]) {
         const hash = manifest.engines[name].digest;
         const folder = join(cwd, 'Library/Application Support/Moonvert/engines', name, hash);
@@ -150,7 +155,11 @@ test('software video encoding preserves duration, respects portrait bounds and r
                 ffmpegPath,
                 videoEncoder: 'software',
                 scriptPath: null,
-                engines: createEngines({ pandoc: { kind: 'system', command: 'pandoc' }, geospatial: { kind: 'system', command: 'python3' } }),
+                engines: createEngines({
+                    office2pdf: { kind: 'system', command: 'office2pdf' },
+                    pandoc: { kind: 'system', command: 'pandoc' },
+                    geospatial: { kind: 'system', command: 'python3' },
+                }),
                 logDebug: () => {},
             },
             onProgress: () => {},
@@ -215,7 +224,11 @@ test('video size limits apply per file, preserve full clips and discard oversize
                 ffmpegPath,
                 videoEncoder: 'software',
                 scriptPath: null,
-                engines: createEngines({ pandoc: { kind: 'system', command: 'pandoc' }, geospatial: { kind: 'system', command: 'python3' } }),
+                engines: createEngines({
+                    office2pdf: { kind: 'system', command: 'office2pdf' },
+                    pandoc: { kind: 'system', command: 'pandoc' },
+                    geospatial: { kind: 'system', command: 'python3' },
+                }),
                 logDebug: () => {},
             },
             onProgress: () => {},

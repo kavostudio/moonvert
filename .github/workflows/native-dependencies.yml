@@ -33,14 +33,17 @@ jobs:
               with:
                   persist-credentials: false
             - run: bash scripts/test-native-bundle.sh
+            - run: rustup toolchain install 1.93.0 --profile minimal
             - run: bash scripts/build-all-binaries.sh
+              env:
+                  RUSTUP_TOOLCHAIN: '1.93.0'
             - id: native
               run: echo "key=$(head -n 1 dist/native.sha256)" >> "$GITHUB_OUTPUT"
             - name: Archive verified executables and dependency locks
               if: github.event_name != 'pull_request'
               run: |
                   tar -czf "$archive" scripts/native-sources.lock scripts/ffmpeg-requirements.txt packages/engine/python/requirements.txt \
-                    -C dist native.sha256 node/darwin-arm64 ffmpeg/darwin-arm64 pandoc/darwin-arm64 python/darwin
+                    -C dist native.sha256 node/darwin-arm64 ffmpeg/darwin-arm64 pandoc/darwin-arm64 office2pdf/darwin-arm64 python/darwin
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               if: github.event_name != 'pull_request'
               with:

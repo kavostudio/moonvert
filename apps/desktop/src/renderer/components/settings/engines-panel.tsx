@@ -10,6 +10,7 @@ function size(bytes: number) {
 }
 
 const details = {
+    office2pdf: { icon: FileText, description: 'Word, PowerPoint and Excel to PDF (Beta)' },
     pandoc: { icon: FileText, description: 'Documents and ebooks' },
     geospatial: { icon: MapPin, description: 'Maps and geographic data' },
 };

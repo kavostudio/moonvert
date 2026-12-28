@@ -41,7 +41,9 @@ export const ImageConversionOptions = {
 } as const satisfies Partial<Record<ImageFileFormat, ImageFileFormat[]>>;
 
 export const DocumentConversionOptions = {
-    docx: ['odt', 'rtf', 'html', 'md', 'tex', 'epub'],
+    pptx: ['pdf'],
+    xlsx: ['pdf'],
+    docx: ['pdf', 'odt', 'rtf', 'html', 'md', 'tex', 'epub'],
     odt: ['docx', 'rtf', 'html', 'md', 'tex', 'epub'],
     rtf: ['docx', 'odt', 'html', 'md', 'tex'],
     // txt: ['docx', 'odt', 'rtf', 'html', 'md', 'tex'],
