@@ -34,7 +34,7 @@ export function FileListTable({ files, targetFormat, onRemoveFile, group }: File
                 )}
             </div>
 
-            <div className="border-border flex h-7 items-center gap-1 border-b px-5 py-1.25">
+            <div className="border-border-muted flex h-7 items-center gap-1 border-b px-5 py-1.25">
                 <div className="flex flex-1 items-center gap-0.5">
                     <p className="text-muted text-sm">Name</p>
                 </div>

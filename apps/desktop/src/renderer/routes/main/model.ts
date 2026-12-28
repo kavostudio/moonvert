@@ -1,4 +1,4 @@
-import type { PdfOptions } from '@moonvert/engine/pdf-settings';
+import { pdfExportFormat, type PdfExportFormat, type PdfExportOptions, type PdfOptions } from '@moonvert/engine/pdf-settings';
 import type { AudioOptions } from '@moonvert/engine/audio-settings';
 import type { VideoOptions } from '@moonvert/engine/video-settings';
 import { createEffect, createEvent, createStore, sample } from 'effector';
@@ -39,6 +39,7 @@ import { getScreenDimensions, Screens, type ScreenType } from './utils';
 export type FileState = 'idle' | 'ready' | 'converting' | 'completed' | 'failed';
 
 type Formats =
+    | { format: 'pdf'; targetFormat?: PdfExportFormat | 'pdf' }
     | {
           format: ImageFileFormat;
           targetFormat?: ImageFileFormat;
@@ -131,6 +132,11 @@ const $videoOptions = createStore<VideoOptions | null>(null)
     .on(videoOptionsChanged, (_, options) => options)
     .reset(resetWizard, clearFiles);
 
+const pdfExportOptionsChanged = createEvent<PdfExportOptions | null>();
+const $pdfExportOptions = createStore<PdfExportOptions | null>(null)
+    .on(pdfExportOptionsChanged, (_, options) => options)
+    .reset(resetWizard, clearFiles);
+
 const pdfOptionsChanged = createEvent<PdfOptions | null>();
 const $pdfOptions = createStore<PdfOptions | null>(null)
     .on(pdfOptionsChanged, (_, options) => options)
@@ -191,6 +197,15 @@ const convertFx = createEffect(async () => {
                 sourcePath: file.path,
             };
 
+            if (file.format === 'pdf' && file.targetFormat !== 'pdf') {
+                const options = $pdfExportOptions.getState();
+                return {
+                    ...baseRequest,
+                    sourceFormat: 'pdf',
+                    targetFormat: pdfExportFormat.parse(file.targetFormat),
+                    pdfExportOptions: file.targetFormat === 'txt' ? { pages: options?.pages } : (options ?? undefined),
+                };
+            }
             if (file.format === 'pdf' && file.targetFormat === 'pdf') {
                 return { ...baseRequest, sourceFormat: file.format, targetFormat: file.targetFormat, pdfOptions: $pdfOptions.getState() ?? undefined };
             }
@@ -306,6 +321,7 @@ sample({
                 if (!targetFormat) return file;
 
                 if (
+                    (file.format === 'pdf' && pdfExportFormat.safeParse(targetFormat).success) ||
                     (isConvertableImageFormat(file.format) && isImageTargetFormat(targetFormat)) ||
                     (isConvertableGeoFormat(file.format) && isGeoTargetFormat(targetFormat)) ||
                     ((isConvertableDocumentFormat(file.format) || isConvertableEbookFormat(file.format)) &&
@@ -513,6 +529,8 @@ sample({
 
 export const $$main = {
     $appState,
+    $pdfExportOptions,
+    pdfExportOptionsChanged,
     $pdfOptions,
     pdfOptionsChanged,
     $audioOptions,

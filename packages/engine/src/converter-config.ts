@@ -1,3 +1,4 @@
+import { pdfExportFormat } from './settings/pdf';
 import {
     AudioFileFormatZod,
     StructuredFileFormatZod,
@@ -47,8 +48,8 @@ export const DocumentConversionOptions = {
     md: ['docx', 'odt', 'rtf', 'html', 'tex', 'epub'],
     html: ['docx', 'odt', 'rtf', 'md', 'tex', 'epub'],
     tex: ['docx', 'odt', 'rtf', 'html', 'md'],
-    pdf: ['pdf'],
-} as const satisfies Partial<Record<DocumentFileFormat, (DocumentFileFormat | EbookFileFormat)[]>>;
+    pdf: ['pdf', ...pdfExportFormat.options],
+} as const satisfies Partial<Record<Exclude<DocumentFileFormat, 'pdf'>, (DocumentFileFormat | EbookFileFormat)[]>> & { pdf: readonly FileFormat[] };
 
 export const EbookConversionOptions = {
     epub: ['docx', 'html', 'md', 'mobi'],

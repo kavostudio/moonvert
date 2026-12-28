@@ -1,6 +1,6 @@
 import { combine, createEvent, createStore, sample } from 'effector';
 import type { FileFormat } from '@moonvert/engine/types';
-import { canCombinePdf } from '@moonvert/engine/pdf-settings';
+import { canCombinePdf, pdfExportFormat, type PdfExportFormat } from '@moonvert/engine/pdf-settings';
 import { $$main, type PdfInput } from '../model';
 import type { FileGroup } from './helpers';
 import { groupFilesByType } from './helpers';
@@ -17,6 +17,10 @@ const previousStep = createEvent();
 const setTargetFormat = createEvent<{ group: FileGroup; format: FileFormat }>();
 const reset = createEvent();
 
+const $pdfExportTarget = createStore<PdfExportFormat>('png')
+    .on(setTargetFormat, (current, { group, format }) => (group === 'pdf' ? (pdfExportFormat.safeParse(format).data ?? current) : current))
+    .reset(initialize, reset);
+
 type FileAction = 'individual' | 'combine';
 const actionChanged = createEvent<FileAction>();
 const $action = createStore<FileAction | null>(null)
@@ -32,7 +36,7 @@ const $pdfActions = combine($$main.$appState, $action, ({ files }, action) => {
         files,
         pdfOnly,
         combining: action ? action === 'combine' : mixed,
-        individualLabel: mixed ? 'Convert separately' : pdfCount ? 'Compress' : 'Convert',
+        individualLabel: mixed ? 'Convert separately' : 'Convert',
         combineLabel: pdfOnly ? 'Merge' : 'Create PDF',
     };
 });
@@ -73,7 +77,7 @@ function resetOptionsOnFormatChange(group: FileGroup) {
     });
 }
 
-sample({ clock: initialize, fn: () => null, target: $$main.pdfOptionsChanged });
+sample({ clock: initialize, fn: () => null, target: [$$main.pdfOptionsChanged, $$main.pdfExportOptionsChanged] });
 sample({ clock: resetOptionsOnFormatChange('images'), target: $$main.imageOptionsChanged });
 sample({ clock: resetOptionsOnFormatChange('audio'), target: $$main.audioOptionsChanged });
 sample({ clock: resetOptionsOnFormatChange('videos'), target: $$main.videoOptionsChanged });
@@ -125,7 +129,7 @@ sample({
     target: $configState,
 });
 
-// Individual PDFs always use compression.
+// Keep compression as the default for PDF inputs.
 sample({
     clock: initialize,
     source: $groupedFiles,
@@ -238,6 +242,7 @@ sample({
 });
 
 export const $$configuration = {
+    $pdfExportTarget,
     $pdfActions,
     actionChanged,
     $configState,

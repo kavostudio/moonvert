@@ -332,13 +332,13 @@ test('audio settings preserve full tracks, enforce byte limits and clean up over
 });
 
 // An uncompressed grayscale image keeps this fixture independent of other PDF tools.
-function samplePdf(catalog = '') {
+function samplePdf(catalog = '', text = '') {
     const pixels = 'abcd'.repeat(16384);
-    const content = 'q 60 0 0 60 0 0 cm /Scan Do Q';
+    const content = text ? `BT /F1 10 Tf 5 20 Td (${text}) Tj ET` : 'q 60 0 0 60 0 0 cm /Scan Do Q';
     const objects = [
         `<< /Type /Catalog /Pages 2 0 R ${catalog} >>`,
         '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 60 60] /Resources << /XObject << /Scan 4 0 R >> >> /Contents 5 0 R >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 60 60] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> /XObject << /Scan 4 0 R >> >> /Contents 5 0 R >>',
         `<< /Type /XObject /Subtype /Image /Width 256 /Height 256 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length ${pixels.length} >>\nstream\n${pixels}\nendstream`,
         `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
     ];
@@ -422,4 +422,80 @@ test('mergePdf creates one ordered PDF per job and never exports a partial merge
     assert.equal(spawnSync(helper, ['pdf', 'preview', mixed.tempPath, '3']).status, 2);
     assert.equal(await readFile(join(cwd, 'scan.pdf'), 'utf8'), source);
     assert.equal((await readdir(join(cwd, 'out'))).length, 2);
+});
+
+test('PDF export renders each page and extracts selectable text without OCR', async (t) => {
+    const cwd = await mkdtemp(join(tmpdir(), 'moonvert export '));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const root = resolve('../../dist/standalone');
+    await writeFile(join(cwd, 'scan.pdf'), samplePdf());
+    await writeFile(join(cwd, 'notes.pdf'), samplePdf('', 'Moonvert'));
+    execFileSync(join(root, 'moonvert-native/darwin-arm64/moonvert-native'), ['pdf', 'merge', 'two pages.pdf', 'notes.pdf', 'scan.pdf'], { cwd });
+    const conversions = ['png', 'jpg', 'tiff', 'txt', 'png', 'txt'].map((targetFormat, index) => ({
+        fileId: String(index),
+        sourceFormat: 'pdf',
+        targetFormat,
+        sourcePath: index === 3 ? 'notes.pdf' : index === 4 ? 'two pages.pdf' : 'scan.pdf',
+    }));
+    const selected = [
+        { targetFormat: 'webp', pdfExportOptions: { dpi: 300, pages: '2' } },
+        { targetFormat: 'heic', pdfExportOptions: { dpi: 72, pages: '1' } },
+        { targetFormat: 'png', pdfExportOptions: { pages: '1, 1-2' } },
+        { targetFormat: 'txt', pdfExportOptions: { pages: '3' } },
+    ].map((job, index) => ({ ...job, fileId: 'selected-' + index, sourceFormat: 'pdf', sourcePath: 'two pages.pdf' }));
+    const child = spawnSync(join(root, 'moonvert'), ['convert'], {
+        cwd,
+        encoding: 'utf8',
+        input: JSON.stringify({ outputDirectory: 'out', conversions: [...conversions, ...selected] }),
+    });
+    assert.equal(child.status, 1, child.stderr);
+    const ok = z.object({ success: z.literal(true), tempPath: z.string(), suggestedFileName: z.string() });
+    const {
+        results: [png, jpg, tiff, txt, zip, , webp, heic, range],
+    } = z
+        .object({
+            results: z.tuple([
+                ok,
+                ok,
+                ok,
+                ok,
+                ok,
+                z.object({ success: z.literal(false), error: z.string().regex(/selectable text/) }),
+                ok,
+                ok,
+                ok,
+                z.object({ success: z.literal(false), error: z.string().regex(/outside/) }),
+            ]),
+        })
+        .parse(JSON.parse(child.stdout.trim().split('\n').at(-1) ?? ''));
+    for (const [result, format] of [
+        [png, 'png'],
+        [jpg, 'jpeg'],
+        [tiff, 'tiff'],
+    ] as const) {
+        const info = execFileSync('sips', ['-g', 'format', '-g', 'pixelWidth', result.tempPath], { encoding: 'utf8' });
+        assert.ok(info.includes('format: ' + format));
+        assert.match(info, /pixelWidth: 120/);
+    }
+    // The scan fills the page. A correct canvas size alone does not guarantee the content was scaled.
+    const checkEdges = `import AppKit
+    let image = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))!
+    for x in [5, image.pixelsWide - 6] {
+        let color = image.colorAt(x: x, y: 5)!.usingColorSpace(.deviceRGB)!
+        if color.redComponent > 0.8 { exit(1) }
+    }`;
+    execFileSync('swift', ['-', png.tempPath], { input: checkEdges });
+    assert.equal((await readFile(txt.tempPath, 'utf8')).trim(), 'Moonvert');
+    assert.equal(zip.suggestedFileName, 'two pages.zip');
+    assert.deepEqual(execFileSync('unzip', ['-Z1', zip.tempPath], { encoding: 'utf8' }).trim().split('\n').sort(), ['Page-0001.png', 'Page-0002.png']);
+    for (const [result, format, width] of [
+        [webp, 'webp', 250],
+        [heic, 'heic', 60],
+    ] as const) {
+        const info = execFileSync('sips', ['-g', 'format', '-g', 'pixelWidth', result.tempPath], { encoding: 'utf8' });
+        assert.ok(info.includes('format: ' + format), info);
+        assert.ok(info.includes('pixelWidth: ' + width), info);
+    }
+    assert.deepEqual(execFileSync('unzip', ['-Z1', range.tempPath], { encoding: 'utf8' }).trim().split('\n').sort(), ['Page-0001.png', 'Page-0002.png']);
+    assert.equal((await readdir(join(cwd, 'out'))).length, 8);
 });

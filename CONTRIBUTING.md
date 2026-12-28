@@ -93,6 +93,8 @@ Run `moonvert formats --audio-settings` to see supported bitrates, sample rates 
 
 On macOS, the desktop and CLI builds compile a small Swift helper with the Xcode command line tools. PDF to PDF uses Quartz locally, without Pandoc. Run `moonvert formats --pdf-settings` for presets. Set `"pdfOptions": {"quality":"high"}` or `"pdfOptions": {"maxBytes":5000000}` for a 5 MB ceiling. The default is balanced. Size limits try high, balanced and smallest in order and fail if none fits. A smaller original is kept unchanged. Signed, encrypted and form PDFs are rejected.
 
+PDF inputs also support `png`, `jpg`, `tiff`, `webp`, `heic` and `txt`. Use `"pdfExportOptions": {"dpi":300,"pages":"1, 3-5"}` to select pages in document order. Omit pages for the full document. Image resolution defaults to 144 DPI and also supports 72 and 300 DPI. Multiple selected pages produce one ZIP with numbered images. TXT extracts selectable text only and fails if the entire document has no text layer.
+
 The same `moonvert-native` helper creates a single PDF from an ordered list of PDFs and still images. Use `{"fileId":"report","operation":"mergePdf","sourcePaths":["cover.png","report.pdf"]}` as one entry in `conversions`. A single image is also accepted. A protected or unreadable input fails the whole document. Existing PDF pages are inserted without applying a compression preset.
 
 ### Verification

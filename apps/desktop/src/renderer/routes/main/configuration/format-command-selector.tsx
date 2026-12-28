@@ -1,3 +1,4 @@
+import { motion, useReducedMotion } from 'motion/react';
 import { Check, ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from 'renderer/components/ui/button';
@@ -15,6 +16,7 @@ type FormatCommandSelectorProps = {
 };
 
 export function FormatCommandSelector({ targetFormat, availableTargets, onTargetChange }: FormatCommandSelectorProps) {
+    const reducedMotion = useReducedMotion();
     const [open, setOpen] = useState(false);
 
     const selectedMetadata = targetFormat ? getFormatMetadata(targetFormat as FileFormat) : null;
@@ -36,7 +38,12 @@ export function FormatCommandSelector({ targetFormat, availableTargets, onTarget
     }, []);
 
     return (
-        <div className="flex items-center justify-center">
+        <motion.div
+            layout={reducedMotion ? false : 'position'}
+            layoutDependency={targetFormat}
+            transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
+            className="flex items-center justify-center"
+        >
             <Button onClick={() => setOpen(true)} size="lg" className="min-w-40 justify-between" variant={'secondary'}>
                 <span className="truncate">{selectedMetadata?.name || 'Choose format'}</span>
                 <ChevronDown className="size-5 shrink-0" />
@@ -97,6 +104,6 @@ export function FormatCommandSelector({ targetFormat, availableTargets, onTarget
                     </div>
                 </DialogContent>
             </Dialog>
-        </div>
+        </motion.div>
     );
 }

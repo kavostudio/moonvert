@@ -1,3 +1,4 @@
+import { exportPdf } from './document/pdf-converter';
 import {
     AllowedConversionOptions,
     isAudioTargetFormat,
@@ -35,6 +36,8 @@ export function getConverter(sourceFormat: FileFormat, targetFormat: FileFormat)
     if (!isConversionSupported(sourceFormat, targetFormat)) {
         return null;
     }
+
+    if (sourceFormat === 'pdf' && targetFormat !== 'pdf') return exportPdf;
 
     if (isConvertableImageFormat(sourceFormat)) {
         return async (request, onProgress, abortSignal, runtime) => {

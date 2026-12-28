@@ -1,4 +1,4 @@
-import { pdfCapabilities, pdfMergeRequest, pdfOptions } from '@moonvert/engine/pdf-settings';
+import { pdfExportOptions, pdfExportFormat, pdfCapabilities, pdfMergeRequest, pdfOptions } from '@moonvert/engine/pdf-settings';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -35,7 +35,8 @@ const conversion = z.union([
     file.extend({ sourceFormat: AudioFileFormatZod, targetFormat: AudioFileFormatZod, audioOptions: audioOptions.optional() }),
     file.extend({ sourceFormat: VideoFileFormatZod, targetFormat: VideoFileFormatZod, videoOptions: videoOptions.optional() }),
     file.extend({ sourceFormat: GeoFileFormatZod, targetFormat: GeoFileFormatZod }),
-    file.extend({ sourceFormat: documentFormat, targetFormat: documentFormat, pdfOptions: pdfOptions.optional() }),
+    file.extend({ sourceFormat: z.literal('pdf'), targetFormat: pdfExportFormat, pdfExportOptions: pdfExportOptions.optional(), pdfOptions: z.never().optional() }),
+    file.extend({ sourceFormat: documentFormat, targetFormat: documentFormat, pdfExportOptions: z.never().optional(), pdfOptions: pdfOptions.optional() }),
 ]);
 
 const batch = z.object({

@@ -13,7 +13,7 @@ import type {
     ProcessingConversionProgress,
 } from '../../conversion.types';
 
-function generateOutputPath(sourcePath: string, targetFormat: FileFormat, outputDirectory: string): string {
+function generateOutputPath(sourcePath: string, targetFormat: FileFormat | 'zip', outputDirectory: string): string {
     const fileNameWithoutExt = basename(sourcePath).replace(/\.[^/.]+$/, '');
     const uniqueId = randomBytes(8).toString('hex');
     const outputFileName = `${fileNameWithoutExt}-${uniqueId}.${targetFormat}`;
@@ -21,12 +21,12 @@ function generateOutputPath(sourcePath: string, targetFormat: FileFormat, output
     return join(outputDirectory, outputFileName);
 }
 
-export function generateSuggestedFileName(sourcePath: string, targetFormat: FileFormat): string {
+export function generateSuggestedFileName(sourcePath: string, targetFormat: FileFormat | 'zip'): string {
     const fileNameWithoutExt = basename(sourcePath).replace(/\.[^/.]+$/, '');
     return `${fileNameWithoutExt}.${targetFormat}`;
 }
 
-export async function prepareOutputPath(sourcePath: string, targetFormat: FileFormat, outputDirectory: string): Promise<string> {
+export async function prepareOutputPath(sourcePath: string, targetFormat: FileFormat | 'zip', outputDirectory: string): Promise<string> {
     const outputPath = generateOutputPath(sourcePath, targetFormat, outputDirectory);
     await mkdir(dirname(outputPath), { recursive: true });
     return outputPath;

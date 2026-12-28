@@ -1,5 +1,5 @@
 import { PdfWorkspace } from './pdf-workspace';
-import { PdfSettingsDialog } from './pdf-settings';
+import { PdfExportSettingsDialog, PdfSettingsDialog } from './pdf-settings';
 import { useUnit } from 'effector-react';
 import { supportsImageSettings } from '@moonvert/engine/image-settings';
 import { supportsAudioSettings } from '@moonvert/engine/audio-settings';
@@ -31,6 +31,7 @@ export function ConfigurationScreen() {
     const initialized = useUnit($$configuration.$initialized);
     const canProceed = useUnit($$configuration.$canProceedToNextStep);
 
+    const pdfExportTarget = useUnit($$configuration.$pdfExportTarget);
     const pdfActions = useUnit($$configuration.$pdfActions);
     const actions = currentStepIndex === 0 ? pdfActions : null;
     const combining = actions?.combining;
@@ -47,7 +48,7 @@ export function ConfigurationScreen() {
     const currentStepNumber = currentStepIndex + 1;
     const isOnSummary = initialized && currentStepIndex === steps.length;
     const isSingleStep = steps.length === 1;
-    const compact = !!actions || (isSingleStep && currentGroup === 'pdf');
+    const compact = !!actions || currentGroup === 'pdf';
 
     const checkLicense = useCallback(() => {
         if (!licenseState) return false;
@@ -101,15 +102,37 @@ export function ConfigurationScreen() {
         return null;
     }
 
-    const availableTargets = getAvailableTargetFormats(currentGroup);
+    const selectedFormat = selectedTargetFormats[currentGroup];
+    const isPdf = currentGroup === 'pdf';
+    const exporting = isPdf && selectedFormat !== 'pdf';
+    const availableTargets = getAvailableTargetFormats(currentGroup).filter((format) => !isPdf || format !== 'pdf');
+    const modes = [
+        {
+            label: isPdf ? 'Convert' : (actions?.individualLabel ?? 'Convert'),
+            active: !combining && (!isPdf || exporting),
+            select: () => {
+                $$configuration.actionChanged('individual');
+                if (isPdf) $$configuration.setTargetFormat({ group: 'pdf', format: pdfExportTarget });
+            },
+        },
+    ];
+    if (isPdf)
+        modes.push({
+            label: 'Compress',
+            active: !combining && !exporting,
+            select: () => {
+                $$configuration.actionChanged('individual');
+                $$configuration.setTargetFormat({ group: 'pdf', format: 'pdf' });
+            },
+        });
+    if (actions) modes.push({ label: actions.combineLabel, active: actions.combining, select: () => $$configuration.actionChanged('combine') });
+    const activeMode = modes.findIndex((mode) => mode.active);
 
     function getSubmitLabel() {
         if (actions?.combining) return actions.pdfOnly ? 'Merge PDFs' : 'Create PDF';
-        if (isSingleStep && currentGroup === 'pdf') return 'Compress';
+        if (isSingleStep && isPdf && !exporting) return 'Compress';
         return currentStepIndex === steps.length - 1 ? 'Convert' : 'Continue';
     }
-
-    const selectedFormat = selectedTargetFormats[currentGroup];
 
     const conversionAdjustedFiles = currentGroupFiles.map((file) => {
         return {
@@ -132,32 +155,28 @@ export function ConfigurationScreen() {
                         <DecorativeBackground className={cn(isOnSummary ? '' : 'rounded-b-3xl shadow')} topCloudOffset={20} />
                     </div>
                     <div className="z-10 flex flex-col items-center">
-                        {actions ? (
+                        {compact ? (
                             <fieldset
                                 aria-label="File action"
-                                className="no-drag relative mt-[41px] grid min-w-[218px] grid-cols-2 rounded-[8px] bg-white/10 p-[2px] text-[13px] text-white shadow-[inset_0_1px_2px_#0002] has-focus-visible:[&>span]:transition-none"
+                                className="no-drag relative mt-[41px] grid min-w-[218px] auto-cols-fr grid-flow-col rounded-[8px] bg-white/10 p-[2px] text-[13px] text-white shadow-[inset_0_1px_2px_#0002] has-focus-visible:[&>span]:transition-none"
                             >
                                 <span
                                     aria-hidden
-                                    className={cn(
-                                        'pointer-events-none absolute inset-y-[2px] left-[2px] w-[calc(50%-2px)] rounded-[6px] bg-white/[0.21] shadow-[0_1px_3px_#0005,inset_0_1px_#ffffff20] motion-safe:transition-transform motion-safe:duration-180 motion-safe:ease-[cubic-bezier(.2,.8,.2,1)]',
-                                        combining && 'translate-x-full',
-                                    )}
+                                    style={{ width: `calc((100% - 4px) / ${modes.length})`, transform: `translateX(${100 * activeMode}%)` }}
+                                    className="pointer-events-none absolute inset-y-[2px] left-[2px] rounded-[6px] bg-white/[0.21] shadow-[0_1px_3px_#0005,inset_0_1px_#ffffff20] motion-safe:transition-transform motion-safe:duration-180 motion-safe:ease-[cubic-bezier(.2,.8,.2,1)]"
                                 />
-                                {(['individual', 'combine'] as const).map((action) => (
+                                {modes.map(({ label, active, select }) => (
                                     <button
-                                        key={action}
+                                        key={label}
                                         type="button"
-                                        aria-pressed={(action === 'combine') === combining}
-                                        onClick={() => $$configuration.actionChanged(action)}
+                                        aria-pressed={active}
+                                        onClick={select}
                                         className="relative h-[26px] cursor-pointer rounded-[6px] px-3 font-medium whitespace-nowrap text-white/85 hover:text-white aria-pressed:text-white"
                                     >
-                                        {action === 'combine' ? actions.combineLabel : actions.individualLabel}
+                                        {label}
                                     </button>
                                 ))}
                             </fieldset>
-                        ) : compact ? (
-                            <h2 className="mt-16 flex h-11 items-center text-xl font-bold text-white">Compress PDF</h2>
                         ) : (
                             <ProgressIndicator currentStep={currentStepNumber} totalSteps={totalSteps} />
                         )}
@@ -176,14 +195,8 @@ export function ConfigurationScreen() {
                                         <p className="text-popover-foreground text-2xl font-bold">{getGroupDisplayName(currentGroup)}</p>
                                     </div>
                                 )}
-                                <div
-                                    className={cn(
-                                        'flex items-center gap-2',
-                                        compact ? 'mt-[16px]' : 'mt-8',
-                                        actions && currentGroup === 'images' && 'relative [&>button]:absolute [&>button]:left-full [&>button]:ml-2',
-                                    )}
-                                >
-                                    {currentGroup === 'pdf' ? (
+                                <div className={cn('flex items-center gap-2', compact ? 'mt-[16px]' : 'mt-8')}>
+                                    {isPdf && !exporting ? (
                                         <PdfSettingsDialog />
                                     ) : (
                                         <FormatCommandSelector
@@ -197,6 +210,7 @@ export function ConfigurationScreen() {
                                             targetFormat={selectedFormat || ''}
                                         />
                                     )}
+                                    {exporting && selectedFormat && <PdfExportSettingsDialog key={selectedFormat} format={selectedFormat} />}
                                     {currentGroup === 'audio' && selectedFormat && supportsAudioSettings(selectedFormat) && (
                                         <AudioSettingsDialog key={selectedFormat} format={selectedFormat} />
                                     )}
@@ -207,10 +221,15 @@ export function ConfigurationScreen() {
                                         <ImageSettingsDialog key={selectedFormat} format={selectedFormat} />
                                     )}
                                 </div>
+                                {exporting && (
+                                    <p className="mt-2 text-[12px] text-white/75">
+                                        {selectedFormat === 'txt' ? 'Selectable text only. Scanned pages need OCR.' : 'Multiple pages save as a ZIP with one image per page.'}
+                                    </p>
+                                )}
                             </>
                         )}
                     </div>
-                    {!compact && !isOnSummary && currentGroup !== 'pdf' && (
+                    {!compact && !isOnSummary && (
                         <div className="absolute right-0 bottom-6 left-0 z-10 flex items-center justify-center">
                             <div className="dark:text-muted-foreground-softer flex items-center gap-1.5 text-sm text-[#C16783]">
                                 <span>Press</span>
@@ -237,7 +256,7 @@ export function ConfigurationScreen() {
             {isOnSummary ? (
                 <SummaryScreenFooter />
             ) : (
-                <div className="bg-secondary-foreground border-border flex items-center justify-between border-t px-4.25 pt-4.25 pb-5">
+                <div className="bg-secondary-foreground border-border-muted flex items-center justify-between border-t px-4.25 pt-4.25 pb-5">
                     {currentStepIndex === 0 ? (
                         <Button tabIndex={0} className="h-8 px-4 transition-none focus-visible:ring-2" onClick={() => $$main.navigateTo('home')} variant="secondary">
                             Cancel

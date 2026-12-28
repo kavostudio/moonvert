@@ -1,4 +1,4 @@
-import type { PdfMergeRequest, PdfOptions } from './settings/pdf';
+import type { PdfExportOptions, PdfExportFormat, PdfMergeRequest, PdfOptions } from './settings/pdf';
 import type { AudioOptions } from './settings/audio';
 import type { VideoOptions } from './settings/video';
 import type { ImageConversionOptions } from './settings/image';
@@ -82,7 +82,17 @@ export type AudioConversionRequest = GenericConversionRequest<{ audioOptions?: A
 
 export type StructuredConversionRequest = GenericConversionRequest<{}, StructuredFileFormat>;
 
+export type PdfExportRequest = {
+    fileId: string;
+    sourcePath: string;
+    sourceFormat: 'pdf';
+    targetFormat: PdfExportFormat;
+    pdfOptions?: never;
+    pdfExportOptions?: PdfExportOptions;
+};
+
 export type ConversionRequest =
+    | PdfExportRequest
     | PdfMergeRequest
     | ImageConversionRequest
     | GeoConversionRequest
