@@ -147,6 +147,7 @@ function resolutionFilter(height: NonNullable<VideoOptions['resolution']>) {
 
 type VideoArgs = {
     nominalRate?: number;
+    bitrates?: { video: number; audio: number };
     sourcePath: string;
     targetPath: string;
     sourceFormat: VideoFileFormat;
@@ -161,7 +162,7 @@ function frameRateFilter(rate: number) {
     return `setpts='STARTPTS+round(floor((PTS-STARTPTS)*TB*${rate}+0.000001)/(${rate}*TB))',select='isnan(prev_selected_pts)+gt(pts,prev_selected_pts)'`;
 }
 
-export function buildVideoArgs({ nominalRate, sourcePath, targetPath, sourceFormat, targetFormat, encoder, videoOptions: options }: VideoArgs): string[] {
+export function buildVideoArgs({ bitrates, nominalRate, sourcePath, targetPath, sourceFormat, targetFormat, encoder, videoOptions: options }: VideoArgs): string[] {
     const args = ['-y', '-i', sourcePath];
 
     // GIF uses complex filter instead of codecs
@@ -175,7 +176,7 @@ export function buildVideoArgs({ nominalRate, sourcePath, targetPath, sourceForm
     const useHardwareAccel = encoder === 'videotoolbox';
 
     const quality = options?.quality && videoQuality[options.quality];
-    const muteOnly = options?.removeAudio && sourceFormat === targetFormat && !quality && !options.resolution && !options.frameRate;
+    const muteOnly = options?.removeAudio && sourceFormat === targetFormat && !bitrates && !quality && !options.resolution && !options.frameRate;
     if (muteOnly) {
         return [...args, '-map', '0', '-map', '-0:a?', '-c', 'copy', ...(preset.extraArgs ?? []), '-progress', 'pipe:1', '-nostats', targetPath];
     }
@@ -195,7 +196,10 @@ export function buildVideoArgs({ nominalRate, sourcePath, targetPath, sourceForm
     if (options?.resolution) filters.push(resolutionFilter(options.resolution));
     if (filters.length) args.push('-vf', filters.join(','));
 
-    if (useHardwareAccel && preset.hwAccel) {
+    if (bitrates) {
+        args.push('-c:v', preset.software.videoCodec, '-preset', 'fast', '-b:v', String(bitrates.video));
+        if (bitrates.audio) args.push('-b:a', String(bitrates.audio));
+    } else if (useHardwareAccel && preset.hwAccel) {
         args.push('-c:v', preset.hwAccel.videoCodec);
         if (quality) args.push('-q:v', String(quality.videoToolbox));
         else args.push('-b:v', preset.hwAccel.bitrate);

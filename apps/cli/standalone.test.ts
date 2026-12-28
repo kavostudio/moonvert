@@ -2,7 +2,7 @@ import { ConversionManager } from '@moonvert/engine/manager';
 import { createEngines } from '@moonvert/engine/runtime';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -174,6 +174,70 @@ test('software video encoding preserves duration, respects portrait bounds and r
             assert.match(input, /Audio: aac/);
         }
     }
+    assert.deepEqual(await readFile(sourcePath), original);
+});
+
+test('video size limits apply per file, preserve full clips and discard oversized attempts', async (t) => {
+    const outputDirectory = await mkdtemp(join(tmpdir(), 'moonvert-size-'));
+    t.after(() => rm(outputDirectory, { recursive: true, force: true }));
+    const ffmpegPath = resolve('../../dist/standalone/ffmpeg/darwin-arm64/ffmpeg');
+    const sourcePath = join(outputDirectory, 'input.mp4');
+    execFileSync(ffmpegPath, [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc2=size=640x360:rate=30:duration=2',
+        '-f',
+        'lavfi',
+        '-i',
+        'sine=duration=2',
+        '-c:v',
+        'libx264',
+        sourcePath,
+    ]);
+    const original = await readFile(sourcePath);
+    const job = { sourcePath, sourceFormat: 'mp4', targetFormat: 'mp4' } as const;
+    const maxBytes = 100_000;
+    assert.ok(original.length > maxBytes);
+    const [mov, muted, copy, impossible] = await new ConversionManager().convertBatch(
+        [
+            { ...job, fileId: 'mov', targetFormat: 'mov', videoOptions: { maxBytes, frameRate: 24 } },
+            { ...job, fileId: 'muted', videoOptions: { maxBytes, removeAudio: true } },
+            { ...job, fileId: 'copy', videoOptions: { maxBytes: original.length } },
+            { ...job, fileId: 'impossible', videoOptions: { maxBytes: 5000, removeAudio: true } },
+        ],
+        {
+            runtime: {
+                outputDirectory,
+                workerDirectory: outputDirectory,
+                ffmpegPath,
+                videoEncoder: 'software',
+                scriptPath: null,
+                engines: createEngines({ pandoc: { kind: 'system', command: 'pandoc' }, geospatial: { kind: 'system', command: 'python3' } }),
+                logDebug: () => {},
+            },
+            onProgress: () => {},
+        },
+    );
+    for (const result of [mov, muted]) {
+        assert.ok(result.success && result.tempPath, JSON.stringify(result));
+        assert.ok((await stat(result.tempPath)).size <= maxBytes);
+        const info = spawnSync(ffmpegPath, ['-hide_banner', '-i', result.tempPath, '-f', 'null', '-'], { encoding: 'utf8' });
+        assert.equal(info.status, 0, info.stderr);
+        const input = info.stderr.split('Stream mapping:')[0];
+        assert.match(info.stderr, result === muted ? /frame=\s*60\b/ : /frame=\s*48\b/);
+        if (result === muted) assert.doesNotMatch(input, /Audio:/);
+        else {
+            assert.match(input, /24 fps/);
+            assert.match(input, /Audio: aac/);
+        }
+    }
+    assert.ok(copy.success && copy.tempPath);
+    assert.deepEqual(await readFile(copy.tempPath), original);
+    assert.ok(!impossible.success && impossible.error?.includes('target size'));
+    assert.equal((await readdir(outputDirectory)).length, 4);
     assert.deepEqual(await readFile(sourcePath), original);
 });
 
