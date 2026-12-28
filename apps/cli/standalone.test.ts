@@ -330,3 +330,58 @@ test('audio settings preserve full tracks, enforce byte limits and clean up over
     assert.deepEqual(await readFile(sourcePath), original);
     assert.equal((await readdir(cwd)).length, 4);
 });
+
+// An uncompressed grayscale image keeps this fixture independent of other PDF tools.
+function samplePdf(catalog = '') {
+    const pixels = 'abcd'.repeat(16384);
+    const content = 'q 60 0 0 60 0 0 cm /Scan Do Q';
+    const objects = [
+        `<< /Type /Catalog /Pages 2 0 R ${catalog} >>`,
+        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 60 60] /Resources << /XObject << /Scan 4 0 R >> >> /Contents 5 0 R >>',
+        `<< /Type /XObject /Subtype /Image /Width 256 /Height 256 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length ${pixels.length} >>\nstream\n${pixels}\nendstream`,
+        `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    ];
+    let pdf = '%PDF-1.4\n';
+    const offsets = objects.map((object, index) => {
+        const offset = pdf.length;
+        pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+        return `${String(offset).padStart(10, '0')} 00000 n \n`;
+    });
+    return pdf + `xref\n0 6\n0000000000 65535 f \n${offsets.join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`;
+}
+
+test('PDF compression preserves originals and rejects protected documents and impossible limits', async (t) => {
+    const cwd = await mkdtemp(join(tmpdir(), 'moonvert pdf '));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const original = samplePdf();
+    await writeFile(join(cwd, 'scan.pdf'), original);
+    await writeFile(join(cwd, 'form.pdf'), samplePdf('/AcroForm << /Fields [] >>'));
+    await writeFile(join(cwd, 'signed.pdf'), samplePdf('/Perms << >>'));
+    const job = { sourceFormat: 'pdf', targetFormat: 'pdf', sourcePath: 'scan.pdf' };
+    const conversions = [
+        { ...job, fileId: 'default' },
+        { ...job, fileId: 'limit', pdfOptions: { maxBytes: 32000 } },
+        { ...job, fileId: 'copy', pdfOptions: { maxBytes: original.length } },
+        { ...job, fileId: 'small', pdfOptions: { maxBytes: 1 } },
+        { ...job, fileId: 'form', sourcePath: 'form.pdf' },
+        { ...job, fileId: 'signed', sourcePath: 'signed.pdf', pdfOptions: { maxBytes: 100000 } },
+    ];
+    const child = spawnSync(resolve('../../dist/standalone/moonvert'), ['convert'], { cwd, encoding: 'utf8', input: JSON.stringify({ outputDirectory: 'out', conversions }) });
+    assert.equal(child.status, 1, child.stderr);
+    const success = z.object({ success: z.literal(true), tempPath: z.string() });
+    const protectedPdf = z.object({ success: z.literal(false), error: z.string().regex(/Signed PDFs/) });
+    const {
+        results: [balanced, limited, copy],
+    } = z
+        .object({ results: z.tuple([success, success, success, z.object({ success: z.literal(false), error: z.string().regex(/target size/) }), protectedPdf, protectedPdf]) })
+        .parse(JSON.parse(child.stdout.trim().split('\n').at(-1) ?? ''));
+    for (const result of [balanced, limited]) {
+        const data = await readFile(result.tempPath);
+        assert.equal(data.subarray(0, 5).toString(), '%PDF-');
+        assert.ok(data.length <= 32000);
+    }
+    assert.equal(await readFile(copy.tempPath, 'utf8'), original);
+    assert.equal(await readFile(join(cwd, 'scan.pdf'), 'utf8'), original);
+    assert.equal((await readdir(join(cwd, 'out'))).length, 3);
+});

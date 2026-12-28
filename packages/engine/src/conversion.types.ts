@@ -1,3 +1,4 @@
+import type { PdfOptions } from './settings/pdf';
 import type { AudioOptions } from './settings/audio';
 import type { VideoOptions } from './settings/video';
 import type { ImageConversionOptions } from './settings/image';
@@ -68,6 +69,7 @@ export type DocumentConversionOptions = {
 
 export type DocumentConversionRequest = GenericConversionRequest<
     {
+        pdfOptions?: PdfOptions;
         documentOptions?: Partial<DocumentConversionOptions>;
     },
     DocumentFileFormat | EbookFileFormat

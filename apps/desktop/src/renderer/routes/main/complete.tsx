@@ -35,7 +35,10 @@ export function CompleteScreen() {
     const totalSizeBytes = completedFiles.reduce((sum, file) => sum + file.convertedSize, 0);
     const originalSize = completedFiles.reduce((sum, file) => sum + file.size, 0);
     const compareSizes =
-        originalSize > 0 && completedFiles.every((file) => isConvertableImageFormat(file.format) || isConvertableVideoFormat(file.format) || isConvertableAudioFormat(file.format));
+        originalSize > 0 &&
+        completedFiles.every(
+            (file) => file.format === 'pdf' || isConvertableImageFormat(file.format) || isConvertableVideoFormat(file.format) || isConvertableAudioFormat(file.format),
+        );
 
     const handleCopy = async () => {
         const filesToCopy = completedFiles.map((f) => ({

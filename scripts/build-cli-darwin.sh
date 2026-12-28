@@ -7,7 +7,7 @@ bash scripts/native-bundle.sh
 echo "4f84c06153e97c218e58201e9730761b0b7490aabc7eb176b3c358eca045ea92  $runtime" | shasum -a 256 -c -
 wasm=$("$runtime" -p "require.resolve('@imagemagick/magick-wasm/magick.wasm')")
 out=dist/standalone
-helpers=(ffmpeg/darwin-arm64/ffmpeg)
+helpers=(ffmpeg/darwin-arm64/ffmpeg pdf/darwin-arm64/pdf)
 if [[ ${BUILD_TYPE:-standard} == modular ]]; then
   out=dist/standalone-modular
 else

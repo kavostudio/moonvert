@@ -17,25 +17,29 @@ export function SettingsSelect(props: ComponentProps<'select'>) {
 
 type SettingsDialogProps = {
     format: string;
-    group: 'images' | 'videos' | 'audio';
+    group: 'images' | 'videos' | 'audio' | 'pdf';
+    triggerText?: string;
     configured: boolean;
     children: (close: () => void) => ReactNode;
 };
 
-export function SettingsDialog({ format, group, configured, children }: SettingsDialogProps) {
-    const label = { images: 'Image settings', videos: 'Video settings', audio: 'Audio settings' }[group];
+export function SettingsDialog({ format, group, configured, triggerText, children }: SettingsDialogProps) {
+    const label = { images: 'Image settings', videos: 'Video settings', audio: 'Audio settings', pdf: 'PDF settings' }[group];
     const [open, setOpen] = useState(false);
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
                 <Button tabIndex={0} variant="secondary" size="lg" className="relative px-3" aria-label={label} title={label}>
+                    {triggerText}
                     <SlidersHorizontal className="size-4" />
                     {configured && <span className="bg-primary absolute top-1 right-1 size-1.5 rounded-full" />}
                 </Button>
             </DialogTrigger>
             <DialogContent className="text-popover max-h-[calc(100%-2rem)] overflow-y-auto sm:max-w-[400px]">
                 <DialogTitle>{format.toUpperCase()} settings</DialogTitle>
-                <DialogDescription className="text-muted -mt-2">Applies to all {group === 'audio' ? 'audio files' : group} in this batch.</DialogDescription>
+                <DialogDescription className="text-muted -mt-2">
+                    Applies to all {group === 'audio' ? 'audio files' : group === 'pdf' ? 'PDFs' : group} in this batch.
+                </DialogDescription>
                 {children(() => setOpen(false))}
             </DialogContent>
         </Dialog>
@@ -44,7 +48,7 @@ export function SettingsDialog({ format, group, configured, children }: Settings
 
 type SettingsChoiceProps<T extends number | string> = {
     label: string;
-    fallback: string;
+    fallback?: string;
     choices: readonly T[];
     value: T | undefined;
     describe: (value: T) => string;
@@ -57,7 +61,7 @@ export function SettingsChoice<T extends number | string>({ label, fallback, cho
         <div className="flex items-center justify-between">
             <label htmlFor={id}>{label}</label>
             <SettingsSelect id={id} value={value ?? ''} onChange={(event) => onChange(choices.find((choice) => String(choice) === event.target.value))}>
-                <option value="">{fallback}</option>
+                {fallback && <option value="">{fallback}</option>}
                 {choices.map((choice) => (
                     <option key={choice} value={choice}>
                         {describe(choice)}
@@ -68,7 +72,7 @@ export function SettingsChoice<T extends number | string>({ label, fallback, cho
     );
 }
 
-export function TargetSizeInput({ unit, maxBytes, onChange }: { unit: 'video' | 'audio file'; maxBytes: number; onChange: (size: number) => void }) {
+export function TargetSizeInput({ unit, maxBytes, onChange }: { unit: 'video' | 'audio file' | 'PDF'; maxBytes: number; onChange: (size: number) => void }) {
     const id = useId();
     return (
         <label htmlFor={id} className="flex items-center gap-2">

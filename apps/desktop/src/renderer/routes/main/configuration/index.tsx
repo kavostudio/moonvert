@@ -1,3 +1,4 @@
+import { PdfSettingsDialog } from './pdf-settings';
 import { useUnit } from 'effector-react';
 import { supportsImageSettings } from '@moonvert/engine/image-settings';
 import { supportsAudioSettings } from '@moonvert/engine/audio-settings';
@@ -121,16 +122,20 @@ export function ConfigurationScreen() {
                                     <p className="text-popover-foreground text-2xl font-bold">{getGroupDisplayName(currentGroup)}</p>
                                 </div>
                                 <div className="mt-8 flex items-center gap-2">
-                                    <FormatCommandSelector
-                                        availableTargets={availableTargets}
-                                        onTargetChange={(format) =>
-                                            $$configuration.setTargetFormat({
-                                                group: currentGroup,
-                                                format,
-                                            })
-                                        }
-                                        targetFormat={selectedFormat || ''}
-                                    />
+                                    {currentGroup === 'pdf' ? (
+                                        <PdfSettingsDialog />
+                                    ) : (
+                                        <FormatCommandSelector
+                                            availableTargets={availableTargets}
+                                            onTargetChange={(format) =>
+                                                $$configuration.setTargetFormat({
+                                                    group: currentGroup,
+                                                    format,
+                                                })
+                                            }
+                                            targetFormat={selectedFormat || ''}
+                                        />
+                                    )}
                                     {currentGroup === 'audio' && selectedFormat && supportsAudioSettings(selectedFormat) && (
                                         <AudioSettingsDialog key={selectedFormat} format={selectedFormat} />
                                     )}
@@ -144,7 +149,7 @@ export function ConfigurationScreen() {
                             </>
                         )}
                     </div>
-                    {!isOnSummary && (
+                    {!isOnSummary && currentGroup !== 'pdf' && (
                         <div className="absolute right-0 bottom-6 left-0 z-10 flex items-center justify-center">
                             <div className="dark:text-muted-foreground-softer flex items-center gap-1.5 text-sm text-[#C16783]">
                                 <span>Press</span>
@@ -184,7 +189,7 @@ export function ConfigurationScreen() {
                         </Button>
                     )}
                     <Button disabled={!canProceed} onClick={handleProceed} variant="default">
-                        {currentStepIndex === steps.length - 1 ? 'Convert' : 'Continue'}
+                        {isSingleStep && currentGroup === 'pdf' ? 'Compress' : currentStepIndex === steps.length - 1 ? 'Convert' : 'Continue'}
                     </Button>
                 </div>
             )}

@@ -6,6 +6,7 @@
         "./runtime": "./src/converters/runtime.ts",
         "./progress": "./src/converters/base/base-converter.ts",
         "./formats": "./src/converter-config.ts",
+        "./pdf-settings": "./src/settings/pdf.ts",
         "./audio-settings": "./src/settings/audio.ts",
         "./video-settings": "./src/settings/video.ts",
         "./image-settings": "./src/settings/image.ts",

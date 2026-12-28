@@ -12,11 +12,12 @@ import {
     isConvertableVideoFormat,
 } from '@moonvert/engine/formats';
 
-export type FileGroup = 'images' | 'documents' | 'books' | 'geospatial' | 'videos' | 'audio' | 'structured';
+export type FileGroup = 'images' | 'pdf' | 'documents' | 'books' | 'geospatial' | 'videos' | 'audio' | 'structured';
 
 const groupValidators: Record<FileGroup, (format: FileFormat) => boolean> = {
     images: isConvertableImageFormat,
-    documents: (format: FileFormat) => isConvertableDocumentFormat(format),
+    pdf: (format) => format === 'pdf',
+    documents: (format) => format !== 'pdf' && isConvertableDocumentFormat(format),
     books: (format: FileFormat) => isConvertableEbookFormat(format),
     geospatial: isConvertableGeoFormat,
     videos: isConvertableVideoFormat,
@@ -27,6 +28,7 @@ const groupValidators: Record<FileGroup, (format: FileFormat) => boolean> = {
 export function groupFilesByType(files: FileWithMetadata[]): Record<FileGroup, FileWithMetadata[]> {
     const groups: Record<FileGroup, FileWithMetadata[]> = {
         images: [],
+        pdf: [],
         documents: [],
         books: [],
         geospatial: [],
@@ -50,6 +52,7 @@ export function groupFilesByType(files: FileWithMetadata[]): Record<FileGroup, F
 export function getGroupDisplayName(group: FileGroup): string {
     const names: Record<FileGroup, string> = {
         images: 'Images',
+        pdf: 'PDF',
         documents: 'Documents',
         books: 'Books',
         geospatial: 'Geospatial',
@@ -68,6 +71,7 @@ export function getSourceFormatsForGroup(files: FileWithMetadata[]): Convertable
 export function getAllFormatsForGroup(group: FileGroup): FileFormat[] {
     const formatSets: Record<FileGroup, FileFormat[]> = {
         images: [],
+        pdf: [],
         documents: [],
         books: [],
         geospatial: [],

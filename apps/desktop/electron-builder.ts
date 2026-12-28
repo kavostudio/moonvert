@@ -151,6 +151,6 @@ export default {
         compression: 'maximum',
         asarUnpack: ['**/*.node'],
         asar: true,
-        extraResources: resourcesByBuild[buildType],
+        extraResources: [...resourcesByBuild[buildType], { from: '../../dist/pdf/darwin-${arch}/pdf', to: 'pdf/pdf' }],
     },
 } satisfies Configuration;
