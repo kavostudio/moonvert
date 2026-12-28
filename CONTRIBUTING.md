@@ -83,6 +83,10 @@ JPEG, PNG and WebP support same-format processing. Resizing preserves proportion
 
 For JPEG or WebP, use `"encoding": {"mode":"targetSize","maxBytes":500000}` for a 500 KB limit per image. Moonvert searches quality levels without changing dimensions unless you request a resize. If no tested quality fits, the file fails without exporting an oversized result. Same-format compression can keep the original bytes when they are smaller and no other requested change is needed.
 
+### Video settings
+
+Run `moonvert formats --video-settings` for supported output formats and values. For MP4 or MOV, including same-format conversion, add `"videoOptions": {"quality":"balanced","resolution":720,"frameRate":30,"removeAudio":true}` to a conversion. All fields are optional. Resolution sets a maximum without enlarging smaller clips. Frame rate caps the output at the selected rate. When removing audio is the only change and the format stays the same, Moonvert copies the encoded video stream. Omit settings to use the existing encoder defaults and keep audio.
+
 ### Verification
 
 - **Documentation** — Check relative links and run Prettier on edited files with `--check`.

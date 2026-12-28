@@ -1,3 +1,4 @@
+import type { VideoOptions } from '@moonvert/engine/video-settings';
 import { createEffect, createEvent, createStore, sample } from 'effector';
 import {
     isAudioTargetFormat,
@@ -119,6 +120,11 @@ const $imageOptions = createStore<ImageConversionOptions | null>(null)
     .on(imageOptionsChanged, (_, options) => options)
     .reset(resetWizard, clearFiles);
 
+const videoOptionsChanged = createEvent<VideoOptions | null>();
+const $videoOptions = createStore<VideoOptions | null>(null)
+    .on(videoOptionsChanged, (_, options) => options)
+    .reset(resetWizard, clearFiles);
+
 const startConversion = createEvent();
 
 const cancelAllConversions = createEvent();
@@ -166,9 +172,11 @@ const convertFx = createEffect(async () => {
             if (isConvertableImageFormat(file.format) && isImageTargetFormat(file.targetFormat)) {
                 return { ...baseRequest, sourceFormat: file.format, targetFormat: file.targetFormat, imageOptions: $imageOptions.getState() ?? undefined };
             }
+            if (isConvertableVideoFormat(file.format) && isVideoTargetFormat(file.targetFormat)) {
+                return { ...baseRequest, sourceFormat: file.format, targetFormat: file.targetFormat, videoOptions: $videoOptions.getState() ?? undefined };
+            }
             if (
                 (isConvertableGeoFormat(file.format) && isGeoTargetFormat(file.targetFormat)) ||
-                (isConvertableVideoFormat(file.format) && isVideoTargetFormat(file.targetFormat)) ||
                 (isConvertableAudioFormat(file.format) && isAudioTargetFormat(file.targetFormat)) ||
                 (isConvertableStructuredFormat(file.format) && isStructuredTargetFormat(file.targetFormat)) ||
                 ((isConvertableDocumentFormat(file.format) || isConvertableEbookFormat(file.format)) &&
@@ -454,6 +462,8 @@ sample({
 
 export const $$main = {
     $appState,
+    $videoOptions,
+    videoOptionsChanged,
     $imageOptions,
     imageOptionsChanged,
     $download,

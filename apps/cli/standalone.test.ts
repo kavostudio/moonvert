@@ -1,8 +1,10 @@
+import { ConversionManager } from '@moonvert/engine/manager';
+import { createEngines } from '@moonvert/engine/runtime';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { z } from 'zod';
 
@@ -106,4 +108,125 @@ test('modular builds isolate missing engines and verify installed copies offline
     }
     const results = convert(0);
     for (const result of results) assert.ok(result.success && (await stat(result.tempPath)).size > 0);
+});
+
+test('software video encoding preserves duration, respects portrait bounds and removes audio on request', async (t) => {
+    const outputDirectory = await mkdtemp(join(tmpdir(), 'moonvert-video-'));
+    t.after(() => rm(outputDirectory, { recursive: true, force: true }));
+    const ffmpegPath = resolve('../../dist/standalone/ffmpeg/darwin-arm64/ffmpeg');
+    const sourcePath = join(outputDirectory, 'clip.mov');
+    execFileSync(ffmpegPath, [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc2=size=540x960:rate=30',
+        '-f',
+        'lavfi',
+        '-i',
+        'sine=duration=1',
+        '-t',
+        '1',
+        '-c:v',
+        'libx264',
+        '-c:a',
+        'aac',
+        sourcePath,
+    ]);
+    const original = await readFile(sourcePath);
+    const job = { sourcePath, sourceFormat: 'mov', targetFormat: 'mov' } as const;
+    const results = await new ConversionManager().convertBatch(
+        [
+            { ...job, fileId: 'copy', videoOptions: { removeAudio: true } },
+            { ...job, fileId: 'muted', videoOptions: { quality: 'smallest', frameRate: 24, resolution: 480, removeAudio: true } },
+            { ...job, fileId: 'kept', targetFormat: 'mp4', videoOptions: { quality: 'maximum', resolution: 2160, frameRate: 60 } },
+            { ...job, fileId: 'default', targetFormat: 'mp4' },
+        ],
+        {
+            runtime: {
+                outputDirectory,
+                workerDirectory: outputDirectory,
+                ffmpegPath,
+                videoEncoder: 'software',
+                scriptPath: null,
+                engines: createEngines({ pandoc: { kind: 'system', command: 'pandoc' }, geospatial: { kind: 'system', command: 'python3' } }),
+                logDebug: () => {},
+            },
+            onProgress: () => {},
+        },
+    );
+    for (const result of results) {
+        assert.ok(result.success && result.tempPath);
+        const info = spawnSync(ffmpegPath, ['-hide_banner', '-i', result.tempPath, '-f', 'null', '-'], { encoding: 'utf8' });
+        assert.equal(info.status, 0, info.stderr);
+        const input = info.stderr.split('Stream mapping:')[0];
+        if (result.fileId === 'copy') {
+            assert.doesNotMatch(input, /Audio:/);
+            const videoHash = (path: string) => execFileSync(ffmpegPath, ['-v', 'error', '-i', path, '-map', '0:v:0', '-c:v', 'copy', '-f', 'hash', '-'], { encoding: 'utf8' });
+            assert.equal(videoHash(result.tempPath), videoHash(sourcePath));
+        } else if (result.fileId === 'muted') {
+            assert.match(input, /480x\d+.*24 fps/);
+            assert.match(input, /Duration: 00:00:01\.00/);
+            assert.doesNotMatch(input, /Audio:/);
+        } else {
+            assert.match(input, /540x960.*30 fps/);
+            assert.match(input, /Audio: aac/);
+        }
+    }
+    assert.deepEqual(await readFile(sourcePath), original);
+});
+
+test('muting preserves non-audio tracks and a frame rate cap preserves gaps', async (t) => {
+    const cwd = await mkdtemp(join(tmpdir(), 'moonvert-tracks-'));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const root = resolve('../../dist/standalone');
+    const ffmpeg = (...args: string[]) => execFileSync(join(root, 'ffmpeg/darwin-arm64/ffmpeg'), ['-v', 'error', ...args], { cwd, encoding: 'utf8' });
+    await writeFile(join(cwd, 'captions.srt'), '1\n00:00:00,000 --> 00:00:00,900\nTest caption\n');
+    const source = ['-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30:duration=2'];
+    ffmpeg(
+        ...source,
+        '-f',
+        'lavfi',
+        '-i',
+        'sine=duration=2',
+        '-i',
+        'captions.srt',
+        '-map',
+        '0:v',
+        '-map',
+        '0:v',
+        '-map',
+        '1:a',
+        '-map',
+        '2:s',
+        '-c:v',
+        'libx264',
+        '-c:a',
+        'aac',
+        '-c:s',
+        'mov_text',
+        'tracks.mp4',
+    );
+    // 30 fps followed by sparse frames. Keep the final frame to make the clip exactly two seconds.
+    ffmpeg(...source, '-vf', "select='lt(t,1)+not(mod(n,6))+eq(n,59)'", '-fps_mode', 'vfr', '-c:v', 'libx264', '-bf', '0', 'screen.mp4');
+    const jobs = [
+        { fileId: 'mute', sourcePath: 'tracks.mp4', videoOptions: { removeAudio: true } },
+        { fileId: 'sparse', sourcePath: 'screen.mp4', videoOptions: { frameRate: 60 } },
+        { fileId: 'capped', sourcePath: 'screen.mp4', videoOptions: { frameRate: 24 } },
+    ];
+    const conversions = jobs.map((job) => ({ ...job, sourceFormat: 'mp4', targetFormat: 'mp4' }));
+    const output = execFileSync(join(root, 'moonvert'), ['convert'], { cwd, encoding: 'utf8', input: JSON.stringify({ outputDirectory: 'out', conversions }) });
+    const result = z.object({ success: z.literal(true), tempPath: z.string() });
+    const {
+        results: [mute, sparse, capped],
+    } = z.object({ results: z.tuple([result, result, result]) }).parse(JSON.parse(output.trim().split('\n').at(-1) ?? ''));
+    const hash = (path: string, stream: string) => ffmpeg('-i', path, '-map', stream, '-c', 'copy', '-f', 'hash', '-');
+    for (const stream of ['0:v:0', '0:v:1', '0:s:0']) assert.equal(hash(mute.tempPath, stream), hash('tracks.mp4', stream));
+    const frameCount = (path: string) =>
+        ffmpeg('-i', path, '-map', '0:v', '-c', 'copy', '-f', 'framehash', '-')
+            .split('\n')
+            .filter((line) => line.startsWith('0,')).length;
+    assert.equal(frameCount(sparse.tempPath), 36);
+    assert.equal(frameCount(capped.tempPath), 30);
 });

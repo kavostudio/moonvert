@@ -6,6 +6,7 @@
         "./runtime": "./src/converters/runtime.ts",
         "./progress": "./src/converters/base/base-converter.ts",
         "./formats": "./src/converter-config.ts",
+        "./video-settings": "./src/settings/video.ts",
         "./image-settings": "./src/settings/image.ts",
         "./types": "./src/conversion.types.ts",
         "./workers/*": "./src/workers/*-worker/*-worker.ts"

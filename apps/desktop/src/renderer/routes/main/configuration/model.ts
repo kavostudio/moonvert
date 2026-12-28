@@ -34,13 +34,17 @@ const $configState = createStore<ConfigurationState>({
     },
 }).reset(reset);
 
-sample({
-    clock: [initialize, setTargetFormat],
-    source: $configState,
-    filter: (state, selection) => !selection || (selection.group === 'images' && selection.format !== state.selectedTargetFormats.images),
-    fn: () => null,
-    target: $$main.imageOptionsChanged,
-});
+function resetOptionsOnFormatChange(group: FileGroup) {
+    return sample({
+        clock: [initialize, setTargetFormat],
+        source: $configState,
+        filter: (state, selection) => !selection || (selection.group === group && selection.format !== state.selectedTargetFormats[group]),
+        fn: () => null,
+    });
+}
+
+sample({ clock: resetOptionsOnFormatChange('images'), target: $$main.imageOptionsChanged });
+sample({ clock: resetOptionsOnFormatChange('videos'), target: $$main.videoOptionsChanged });
 
 const $groupedFiles = $$main.$appState.map((state) => groupFilesByType(state.files));
 

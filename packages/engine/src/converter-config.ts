@@ -57,8 +57,8 @@ export const EbookConversionOptions = {
 } as const satisfies Partial<Record<EbookFileFormat, (DocumentFileFormat | EbookFileFormat)[]>>;
 
 export const VideoConversionOptions = {
-    mp4: ['mov', 'webm', 'mkv', 'avi', 'gif', 'm4v', '3gp', 'flv', 'ts', 'mts', 'm2ts', 'wmv', 'ogv', 'mpg', 'mpeg', 'mxf', 'vob'],
-    mov: ['mp4', 'webm', 'mkv', 'avi', 'gif', 'm4v', '3gp', 'flv', 'ts', 'mts', 'm2ts', 'wmv', 'ogv', 'mpg', 'mpeg', 'mxf', 'vob'],
+    mp4: ['mov', 'webm', 'mkv', 'avi', 'gif', 'm4v', '3gp', 'flv', 'ts', 'mts', 'm2ts', 'wmv', 'ogv', 'mpg', 'mpeg', 'mxf', 'vob', 'mp4'],
+    mov: ['mp4', 'webm', 'mkv', 'avi', 'gif', 'm4v', '3gp', 'flv', 'ts', 'mts', 'm2ts', 'wmv', 'ogv', 'mpg', 'mpeg', 'mxf', 'vob', 'mov'],
     webm: ['mp4', 'mov', 'mkv', 'avi', 'gif', 'm4v', '3gp', 'flv', 'ts', 'mts', 'm2ts', 'wmv', 'ogv', 'mpg', 'mpeg', 'mxf', 'vob'],
     mkv: ['mp4', 'mov', 'webm', 'avi', 'gif', 'm4v', '3gp', 'flv', 'ts', 'mts', 'm2ts', 'wmv', 'ogv', 'mpg', 'mpeg', 'mxf', 'vob'],
     avi: ['mp4', 'mov', 'webm', 'mkv', 'gif', 'm4v', '3gp', 'flv', 'ts', 'mts', 'm2ts', 'wmv', 'ogv', 'mpg', 'mpeg', 'mxf', 'vob'],

@@ -234,3 +234,15 @@ test('same-format compression keeps a smaller original unless a transformation i
     assert.equal(output.readUInt16BE(output.indexOf(Buffer.from([0xff, 0xc0])) + 7), 100);
     assert.deepEqual(await readFile(sourcePath), original);
 });
+
+test('video settings reject unrecognized values and unsupported targets', () => {
+    const job = { fileId: 'clip', sourcePath: 'clip.mp4', sourceFormat: 'mp4', targetFormat: 'mp4' };
+    for (const videoOptions of [{ quality: 'ultra' }, { resolution: 900 }, { frameRate: 0 }, { removeAudio: 'yes' }]) {
+        const { status, events } = cli(JSON.stringify({ outputDirectory: '.', conversions: [{ ...job, videoOptions }] }));
+        assert.equal(status, 1);
+        z.object({ type: z.literal('error') }).parse(events[0]);
+    }
+    const { events } = cli(JSON.stringify({ outputDirectory: '.', conversions: [{ ...job, targetFormat: 'gif', videoOptions: { frameRate: 24 } }] }));
+    const { results } = z.object({ results: z.tuple([z.object({ success: z.literal(false), error: z.string() })]) }).parse(events.at(-1));
+    assert.match(results[0].error, /MP4 or MOV/);
+});

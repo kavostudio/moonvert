@@ -2,34 +2,20 @@ import { imageCapabilities, imageOptions, type ImageTarget, type ImageResize } f
 import type { ImageConversionOptions } from '@moonvert/engine/types';
 import { useForm, useStore } from '@tanstack/react-form';
 import { useUnit } from 'effector-react';
-import { ChevronDown, SlidersHorizontal } from 'lucide-react';
-import { useState } from 'react';
+import { SettingsDialog, SettingsSelect } from './settings-dialog';
 import { Button } from 'renderer/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from 'renderer/components/ui/dialog';
 import { Input } from 'renderer/components/ui/input';
 import { z } from 'zod';
 import { $$main } from '../model';
 
-const selectClass = 'bg-terciary focus-visible:ring-primary/60 field-sizing-content h-[26px] appearance-none rounded-md pr-8 pl-2.5 outline-none focus-visible:ring-2';
 const dimensionClass = 'w-[64px] px-1 text-center tabular-nums [&::-webkit-inner-spin-button]:appearance-none';
 
 export function ImageSettingsDialog({ format }: { format: ImageTarget }) {
-    const [open, setOpen] = useState(false);
     const options = useUnit($$main.$imageOptions);
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-                <Button tabIndex={0} variant="secondary" size="lg" className="relative px-3" aria-label="Image settings" title="Image settings">
-                    <SlidersHorizontal className="size-4" />
-                    {options && <span className="bg-primary absolute top-1 right-1 size-1.5 rounded-full" />}
-                </Button>
-            </DialogTrigger>
-            <DialogContent className="text-popover max-h-[calc(100%-2rem)] overflow-y-auto sm:max-w-[400px]">
-                <DialogTitle>{format.toUpperCase()} settings</DialogTitle>
-                <DialogDescription className="text-muted -mt-2">Applies to all images in this batch.</DialogDescription>
-                <ImageForm format={format} options={options} close={() => setOpen(false)} />
-            </DialogContent>
-        </Dialog>
+        <SettingsDialog format={format} group="images" configured={!!options}>
+            {(close) => <ImageForm format={format} options={options} close={close} />}
+        </SettingsDialog>
     );
 }
 
@@ -92,26 +78,22 @@ function ImageForm({ format, options, close }: { format: ImageTarget; options: I
                     <label className="mr-auto" htmlFor="compression">
                         Compression
                     </label>
-                    <div className="relative">
-                        <select
-                            id="compression"
-                            className={selectClass}
-                            value={targetKB !== null ? 'target' : (preset?.label ?? 'Custom')}
-                            onChange={(event) => {
-                                const selected = event.target.value;
-                                form.setFieldValue('targetKB', selected === 'target' ? 500 : null);
-                                const match = presets.find((item) => item.label === selected);
-                                if (match) form.setFieldValue('quality', match.quality);
-                            }}
-                        >
-                            {presets.map((item) => (
-                                <option key={item.label}>{item.label}</option>
-                            ))}
-                            {!preset && <option>Custom</option>}
-                            {capabilities.targetSize && <option value="target">Target size</option>}
-                        </select>
-                        <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2" />
-                    </div>
+                    <SettingsSelect
+                        id="compression"
+                        value={targetKB !== null ? 'target' : (preset?.label ?? 'Custom')}
+                        onChange={(event) => {
+                            const selected = event.target.value;
+                            form.setFieldValue('targetKB', selected === 'target' ? 500 : null);
+                            const match = presets.find((item) => item.label === selected);
+                            if (match) form.setFieldValue('quality', match.quality);
+                        }}
+                    >
+                        {presets.map((item) => (
+                            <option key={item.label}>{item.label}</option>
+                        ))}
+                        {!preset && <option>Custom</option>}
+                        {capabilities.targetSize && <option value="target">Target size</option>}
+                    </SettingsSelect>
                 </div>
             )}
             {targetKB !== null && (
@@ -155,22 +137,18 @@ function ImageForm({ format, options, close }: { format: ImageTarget; options: I
                 <label className="mr-auto" htmlFor="resize-mode">
                     Resize
                 </label>
-                <div className="relative">
-                    <select
-                        id="resize-mode"
-                        aria-description="Keeps proportions and never enlarges images."
-                        className={selectClass}
-                        value={resize?.mode ?? 'original'}
-                        onChange={(e) => form.setFieldValue('resize', initialResize(e.target.value))}
-                    >
-                        <option value="original">Original</option>
-                        <option value="width">Width</option>
-                        <option value="height">Height</option>
-                        <option value="fit">Fit within</option>
-                        <option value="percentage">Scale</option>
-                    </select>
-                    <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2" />
-                </div>
+                <SettingsSelect
+                    id="resize-mode"
+                    aria-description="Keeps proportions and never enlarges images."
+                    value={resize?.mode ?? 'original'}
+                    onChange={(e) => form.setFieldValue('resize', initialResize(e.target.value))}
+                >
+                    <option value="original">Original</option>
+                    <option value="width">Width</option>
+                    <option value="height">Height</option>
+                    <option value="fit">Fit within</option>
+                    <option value="percentage">Scale</option>
+                </SettingsSelect>
                 {resize && <Dimensions resize={resize} onChange={(value) => form.setFieldValue('resize', value)} />}
             </div>
             {capabilities.progressive && (
