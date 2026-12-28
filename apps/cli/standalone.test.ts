@@ -176,3 +176,57 @@ test('software video encoding preserves duration, respects portrait bounds and r
     }
     assert.deepEqual(await readFile(sourcePath), original);
 });
+
+test('muting preserves non-audio tracks and a frame rate cap preserves gaps', async (t) => {
+    const cwd = await mkdtemp(join(tmpdir(), 'moonvert-tracks-'));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const root = resolve('../../dist/standalone');
+    const ffmpeg = (...args: string[]) => execFileSync(join(root, 'ffmpeg/darwin-arm64/ffmpeg'), ['-v', 'error', ...args], { cwd, encoding: 'utf8' });
+    await writeFile(join(cwd, 'captions.srt'), '1\n00:00:00,000 --> 00:00:00,900\nTest caption\n');
+    const source = ['-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30:duration=2'];
+    ffmpeg(
+        ...source,
+        '-f',
+        'lavfi',
+        '-i',
+        'sine=duration=2',
+        '-i',
+        'captions.srt',
+        '-map',
+        '0:v',
+        '-map',
+        '0:v',
+        '-map',
+        '1:a',
+        '-map',
+        '2:s',
+        '-c:v',
+        'libx264',
+        '-c:a',
+        'aac',
+        '-c:s',
+        'mov_text',
+        'tracks.mp4',
+    );
+    // 30 fps followed by sparse frames. Keep the final frame to make the clip exactly two seconds.
+    ffmpeg(...source, '-vf', "select='lt(t,1)+not(mod(n,6))+eq(n,59)'", '-fps_mode', 'vfr', '-c:v', 'libx264', '-bf', '0', 'screen.mp4');
+    const jobs = [
+        { fileId: 'mute', sourcePath: 'tracks.mp4', videoOptions: { removeAudio: true } },
+        { fileId: 'sparse', sourcePath: 'screen.mp4', videoOptions: { frameRate: 60 } },
+        { fileId: 'capped', sourcePath: 'screen.mp4', videoOptions: { frameRate: 24 } },
+    ];
+    const conversions = jobs.map((job) => ({ ...job, sourceFormat: 'mp4', targetFormat: 'mp4' }));
+    const output = execFileSync(join(root, 'moonvert'), ['convert'], { cwd, encoding: 'utf8', input: JSON.stringify({ outputDirectory: 'out', conversions }) });
+    const result = z.object({ success: z.literal(true), tempPath: z.string() });
+    const {
+        results: [mute, sparse, capped],
+    } = z.object({ results: z.tuple([result, result, result]) }).parse(JSON.parse(output.trim().split('\n').at(-1) ?? ''));
+    const hash = (path: string, stream: string) => ffmpeg('-i', path, '-map', stream, '-c', 'copy', '-f', 'hash', '-');
+    for (const stream of ['0:v:0', '0:v:1', '0:s:0']) assert.equal(hash(mute.tempPath, stream), hash('tracks.mp4', stream));
+    const frameCount = (path: string) =>
+        ffmpeg('-i', path, '-map', '0:v', '-c', 'copy', '-f', 'framehash', '-')
+            .split('\n')
+            .filter((line) => line.startsWith('0,')).length;
+    assert.equal(frameCount(sparse.tempPath), 36);
+    assert.equal(frameCount(capped.tempPath), 30);
+});

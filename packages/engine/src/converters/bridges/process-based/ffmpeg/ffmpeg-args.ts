@@ -145,14 +145,23 @@ function resolutionFilter(height: NonNullable<VideoOptions['resolution']>) {
     return `scale=w='min(iw,if(gte(iw,ih),${width},${height}))':h='min(ih,if(gte(iw,ih),${height},${width}))':force_original_aspect_ratio=decrease:force_divisible_by=2`;
 }
 
-export function buildVideoArgs(
-    sourcePath: string,
-    targetPath: string,
-    sourceFormat: VideoFileFormat,
-    targetFormat: VideoFileFormat,
-    encoder: ConversionRuntime['videoEncoder'],
-    options?: VideoOptions,
-): string[] {
+type VideoArgs = {
+    nominalRate?: number;
+    sourcePath: string;
+    targetPath: string;
+    sourceFormat: VideoFileFormat;
+    targetFormat: VideoFileFormat;
+    encoder: ConversionRuntime['videoEncoder'];
+    videoOptions?: VideoOptions;
+};
+
+function frameRateFilter(rate: number) {
+    // Round down to the output time grid and keep just the first frame in each occupied interval.
+    // Unlike the fps filter, this leaves gaps in variable-rate recordings intact.
+    return `setpts='STARTPTS+round(floor((PTS-STARTPTS)*TB*${rate}+0.000001)/(${rate}*TB))',select='isnan(prev_selected_pts)+gt(pts,prev_selected_pts)'`;
+}
+
+export function buildVideoArgs({ nominalRate, sourcePath, targetPath, sourceFormat, targetFormat, encoder, videoOptions: options }: VideoArgs): string[] {
     const args = ['-y', '-i', sourcePath];
 
     // GIF uses complex filter instead of codecs
@@ -166,18 +175,27 @@ export function buildVideoArgs(
     const useHardwareAccel = encoder === 'videotoolbox';
 
     const quality = options?.quality && videoQuality[options.quality];
+    const muteOnly = options?.removeAudio && sourceFormat === targetFormat && !quality && !options.resolution && !options.frameRate;
+    if (muteOnly) {
+        return [...args, '-map', '0', '-map', '-0:a?', '-c', 'copy', ...(preset.extraArgs ?? []), '-progress', 'pipe:1', '-nostats', targetPath];
+    }
+
     args.push('-map', '0:v:0');
     if (options?.removeAudio) args.push('-an');
     else args.push('-map', '0:a?');
     const filters = [];
-    if (options?.frameRate) filters.push(`fps='if(gt(source_fps,0),min(source_fps,${options.frameRate}),${options.frameRate})'`);
+    if (options?.frameRate) {
+        // B-frame reordering can shorten the last sparse interval in MP4 and MOV.
+        args.push('-fps_mode', 'passthrough', '-enc_time_base', 'filter', '-bf', '0');
+        if (!nominalRate || nominalRate > options.frameRate) {
+            filters.push(frameRateFilter(options.frameRate));
+            args.push('-bsf:v', `setts=duration='max(DURATION,round(1/TB/${options.frameRate}))'`);
+        }
+    }
     if (options?.resolution) filters.push(resolutionFilter(options.resolution));
     if (filters.length) args.push('-vf', filters.join(','));
 
-    const muteOnly = options?.removeAudio && sourceFormat === targetFormat && !quality && filters.length === 0;
-    if (muteOnly) {
-        args.push('-c:v', 'copy');
-    } else if (useHardwareAccel && preset.hwAccel) {
+    if (useHardwareAccel && preset.hwAccel) {
         args.push('-c:v', preset.hwAccel.videoCodec);
         if (quality) args.push('-q:v', String(quality.videoToolbox));
         else args.push('-b:v', preset.hwAccel.bitrate);

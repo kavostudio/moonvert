@@ -24,7 +24,7 @@ function VideoForm({ format, options, close }: { format: VideoTarget; options: V
         defaultValues: (options ?? {}) satisfies VideoOptions,
         validators: { onSubmit: videoOptions },
         onSubmit: ({ value }) => {
-            save(value.quality || value.frameRate || value.resolution || value.removeAudio ? value : null);
+            save(Object.values(value).some(Boolean) ? value : null);
             close();
         },
     });

@@ -13,9 +13,12 @@ type ConversionResult = BridgeConversionResult<{}, {}>;
 type AudioConversionOptions = BridgeConversionOptions<AudioFileFormat, AudioFileFormat, { audioOptions?: Partial<AudioOptions> }>;
 type AudioConversionResult = BridgeConversionResult<{}, {}>;
 
-function getDurationMs(ffmpegPath: string, sourcePath: string, signal: AbortSignal): Promise<number> {
+type MediaInfo = { durationMs: number; nominalRate?: number };
+
+function probeMedia(ffmpegPath: string, sourcePath: string, signal: AbortSignal): Promise<MediaInfo> {
     return new Promise((resolve) => {
-        const ffmpeg = spawn(ffmpegPath, ['-i', sourcePath, '-f', 'null', '-'], { signal, timeout: 2000 });
+        // With no output FFmpeg prints input metadata to stderr and exits before transcoding.
+        const ffmpeg = spawn(ffmpegPath, ['-hide_banner', '-i', sourcePath], { signal, timeout: 2000 });
         let stderrOutput = '';
 
         ffmpeg.stderr?.on('data', (chunk) => {
@@ -23,19 +26,21 @@ function getDurationMs(ffmpegPath: string, sourcePath: string, signal: AbortSign
         });
 
         ffmpeg.on('close', () => {
+            const video = stderrOutput.split('\n').find((line) => line.includes('Video:'));
+            const nominalRate = Number(video?.match(/([\d.]+) tbr/)?.[1]) || undefined;
             const match = stderrOutput.match(/Duration:\s*(\d{2}):(\d{2}):(\d{2})\.(\d{2,3})/);
             if (match) {
                 const hours = Number.parseInt(match[1], 10);
                 const minutes = Number.parseInt(match[2], 10);
                 const seconds = Number.parseInt(match[3], 10);
                 const centiseconds = Number.parseInt(match[4].padEnd(3, '0'), 10);
-                resolve(hours * 3600000 + minutes * 60000 + seconds * 1000 + centiseconds);
+                resolve({ durationMs: hours * 3600000 + minutes * 60000 + seconds * 1000 + centiseconds, nominalRate });
                 return;
             }
-            resolve(0);
+            resolve({ durationMs: 0, nominalRate });
         });
 
-        ffmpeg.on('error', () => resolve(0));
+        ffmpeg.on('error', () => resolve({ durationMs: 0 }));
     });
 }
 
@@ -108,7 +113,7 @@ function runFfmpegProcess(params: RunFfmpegParams): { process: ReturnType<typeof
 type RunFfmpegOptions = {
     runtime: ConversionOptions['runtime'];
     args: string[];
-    sourcePath: string;
+    durationMs: number;
     targetPath: string;
     fileId: string;
     onProgress: ConversionOptions['onProgress'];
@@ -117,11 +122,10 @@ type RunFfmpegOptions = {
 };
 
 async function runFfmpeg(options: RunFfmpegOptions): Promise<ConversionResult> {
-    const { args, sourcePath, targetPath, fileId, onProgress, abortSignal, mediaType } = options;
+    const { args, durationMs, targetPath, fileId, onProgress, abortSignal, mediaType } = options;
     const progress = createProgressReporter(onProgress, fileId);
 
     const { ffmpegPath, logDebug } = options.runtime;
-    const durationMs = await getDurationMs(ffmpegPath, sourcePath, abortSignal);
 
     progress.processing(5, `Starting ${mediaType} conversion...`);
 
@@ -165,14 +169,24 @@ async function runFfmpeg(options: RunFfmpegOptions): Promise<ConversionResult> {
 
 async function convert(options: ConversionOptions): Promise<ConversionResult> {
     const { sourcePath, targetPath, targetFormat, onProgress, fileId, abortSignal } = options;
-    const args = buildVideoArgs(sourcePath, targetPath, options.sourceFormat, targetFormat, options.runtime.videoEncoder, options.videoOptions);
-    return runFfmpeg({ runtime: options.runtime, args, sourcePath, targetPath, fileId, onProgress, abortSignal, mediaType: 'video' });
+    const { durationMs, nominalRate } = await probeMedia(options.runtime.ffmpegPath, sourcePath, abortSignal);
+    const args = buildVideoArgs({
+        nominalRate,
+        sourcePath,
+        targetPath,
+        sourceFormat: options.sourceFormat,
+        targetFormat,
+        encoder: options.runtime.videoEncoder,
+        videoOptions: options.videoOptions,
+    });
+    return runFfmpeg({ runtime: options.runtime, args, durationMs, targetPath, fileId, onProgress, abortSignal, mediaType: 'video' });
 }
 
 async function convertAudio(options: AudioConversionOptions): Promise<AudioConversionResult> {
     const { sourcePath, targetPath, targetFormat, onProgress, fileId, abortSignal, audioOptions } = options;
+    const { durationMs } = await probeMedia(options.runtime.ffmpegPath, sourcePath, abortSignal);
     const args = buildAudioArgs(sourcePath, targetPath, targetFormat, audioOptions);
-    return runFfmpeg({ runtime: options.runtime, args, sourcePath, targetPath, fileId, onProgress, abortSignal, mediaType: 'audio' });
+    return runFfmpeg({ runtime: options.runtime, args, durationMs, targetPath, fileId, onProgress, abortSignal, mediaType: 'audio' });
 }
 
 export const $$ffmpegBridge = {
