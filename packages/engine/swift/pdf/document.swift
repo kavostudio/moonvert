@@ -6,6 +6,10 @@ enum PDFError: Int32, Error {
     case protected = 4
     case tooLarge = 5
     case invalidImage = 6
+    case noText = 7
+    case pageTooLarge = 8
+    case invalidPages = 9
+    case encodingFailed = 10
 }
 
 func contains(_ dictionary: CGPDFDictionaryRef, _ key: String) -> Bool {

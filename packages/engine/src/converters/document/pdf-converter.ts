@@ -1,7 +1,10 @@
-import { spawn } from 'node:child_process';
-import { rm, stat } from 'node:fs/promises';
-import type { DocumentConversionRequest } from '../../conversion.types';
-import { pdfMergeRequest, pdfOptions, type PdfMergeRequest } from '../../settings/pdf';
+import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
+import { execFile, spawn } from 'node:child_process';
+import { mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
+import type { ConversionRequest, DocumentConversionRequest } from '../../conversion.types';
+import { $$magickBridge } from '../bridges/worker-based/magick-bridge';
+import { pdfExportOptions, pdfExportFormat, pdfMergeRequest, pdfOptions, type PdfMergeRequest } from '../../settings/pdf';
 import { type ConverterFunction, createProgressReporter, generateSuggestedFileName, prepareOutputPath } from '../base/base-converter';
 
 // Exit codes are shared with swift/pdf/document.swift. Never surface native diagnostics to the user.
@@ -10,6 +13,10 @@ const errors = new Map([
     [3, 'Encrypted PDFs cannot be processed.'],
     [4, 'Signed PDFs and PDFs with forms cannot be processed safely.'],
     [6, 'Use a supported, single-frame image.'],
+    [7, 'No selectable text found. Scanned pages require OCR.'],
+    [8, 'This page is too large. Try a lower resolution.'],
+    [9, 'The selected pages are outside this PDF. Check the page range.'],
+    [10, 'Could not encode the PDF page in this image format.'],
     [5, 'Could not fit the PDF. Increase the target size.'],
 ]);
 
@@ -71,5 +78,75 @@ export const convertPdf: ConverterFunction<DocumentConversionRequest | PdfMergeR
     } catch (error) {
         await rm(tempPath, { force: true });
         throw error;
+    }
+};
+
+export const exportPdf: ConverterFunction<ConversionRequest> = async (request, onProgress, signal, runtime) => {
+    const { fileId } = request;
+    if ('operation' in request || request.sourceFormat !== 'pdf' || request.pdfOptions !== undefined) throw new Error('Invalid PDF export request.');
+    const format = pdfExportFormat.parse(request.targetFormat);
+    const options = pdfExportOptions.parse('pdfExportOptions' in request ? (request.pdfExportOptions ?? {}) : {});
+    const renderFormat = format === 'webp' ? 'png' : format;
+    if (!runtime.nativeHelperPath) throw new Error('PDF tools are unavailable on this platform.');
+    const progress = createProgressReporter(onProgress, fileId);
+    progress.processing(5, format === 'txt' ? 'Extracting text…' : 'Rendering pages…');
+    const output = await prepareOutputPath(request.sourcePath, format, runtime.outputDirectory);
+    const directory = await mkdtemp(join(dirname(output), 'pdf-'));
+    let tempPath = output;
+    try {
+        await runNative(
+            runtime.nativeHelperPath,
+            ['pdf', 'export', directory, request.sourcePath, renderFormat, String(options.dpi ?? 144), options.pages?.replace(/\s/g, '') ?? ''],
+            signal,
+        );
+        const files = await readdir(directory);
+        const expected = renderFormat === 'txt' ? /^document\.txt$/ : new RegExp(`^Page-\\d+\\.${renderFormat}$`);
+        if (!files.length || !files.every((name) => expected.test(name))) throw new Error('Invalid PDF export.');
+
+        // ImageIO can read WebP but cannot encode it. Convert one page at a time to bound memory.
+        if (format === 'webp') {
+            for (const [index, name] of files.entries()) {
+                signal.throwIfAborted();
+                progress.processing(10 + Math.floor((75 * index) / files.length), `Encoding image ${index + 1} of ${files.length}…`);
+                const sourcePath = join(directory, name);
+                const target = name.replace(/\.png$/, '.webp');
+                const result = await $$magickBridge.convert({
+                    fileId,
+                    sourcePath,
+                    targetPath: join(directory, target),
+                    sourceFormat: 'png',
+                    targetFormat: 'webp',
+                    runtime,
+                    abortSignal: signal,
+                    onProgress,
+                });
+                if (!result.success) throw new Error(result.error);
+                await rm(sourcePath);
+                files[index] = target;
+            }
+        }
+        const archive = files.length > 1;
+        if (archive) {
+            progress.processing(90, 'Packaging pages…');
+            tempPath = await prepareOutputPath(request.sourcePath, 'zip', runtime.outputDirectory);
+            try {
+                await promisify(execFile)('/usr/bin/zip', ['-q', '-0', '-r', tempPath, '.'], { cwd: directory, signal });
+            } catch {
+                throw new Error('Could not package PDF pages.');
+            }
+        } else {
+            await rename(join(directory, files[0]), output);
+        }
+        const { size } = await stat(tempPath);
+        signal.throwIfAborted();
+        if (!size) throw new Error('Empty PDF export.');
+        const result = { tempPath, fileSize: size, suggestedFileName: generateSuggestedFileName(request.sourcePath, archive ? 'zip' : format) };
+        progress.complete(result);
+        return { fileId, success: true, ...result };
+    } catch (error) {
+        await rm(tempPath, { force: true });
+        throw error;
+    } finally {
+        await rm(directory, { recursive: true, force: true });
     }
 };

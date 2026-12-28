@@ -1,5 +1,25 @@
 import { z } from 'zod';
 
+export const pdfExportFormat = z.enum(['png', 'jpg', 'tiff', 'webp', 'heic', 'txt']);
+export type PdfExportFormat = z.infer<typeof pdfExportFormat>;
+
+export const pdfResolutions = [72, 144, 300] as const;
+export const pdfPageSelection = z
+    .string()
+    .max(512)
+    .refine(
+        (value) =>
+            !value ||
+            value.split(',').every((part) => {
+                if (!/^\s*[1-9]\d{0,8}\s*(-\s*[1-9]\d{0,8}\s*)?$/.test(part)) return false;
+                const [start, end] = part.split('-').map(Number);
+                return end === undefined || start <= end;
+            }),
+        'Use page numbers or ranges, like 1, 3-5.',
+    );
+export const pdfExportOptions = z.strictObject({ dpi: z.literal(pdfResolutions).optional(), pages: pdfPageSelection.optional() });
+export type PdfExportOptions = z.infer<typeof pdfExportOptions>;
+
 export const pdfInputs = ['pdf', 'jpg', 'jpeg', 'png', 'heic', 'tiff', 'webp', 'bmp', 'avif'] as const;
 export function canCombinePdf(format: string) {
     return pdfInputs.some((input) => input === format);
@@ -22,7 +42,13 @@ export const pdfMergeRequest = z
 
 export type PdfMergeRequest = z.infer<typeof pdfMergeRequest>;
 
-export const pdfCapabilities = { mergeInputs: pdfInputs, quality: ['high', 'balanced', 'smallest'], targetSize: true } as const;
+export const pdfCapabilities = {
+    mergeInputs: pdfInputs,
+    exportFormats: pdfExportFormat.options,
+    resolutions: pdfResolutions,
+    quality: ['high', 'balanced', 'smallest'],
+    targetSize: true,
+} as const;
 
 export const pdfOptions = z.union([z.strictObject({ quality: z.enum(pdfCapabilities.quality) }), z.strictObject({ maxBytes: z.number().int().positive() })]);
 export type PdfOptions = z.infer<typeof pdfOptions>;
