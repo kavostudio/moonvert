@@ -1,6 +1,7 @@
 import { combine, createEvent, createStore, sample } from 'effector';
 import type { FileFormat } from '@moonvert/engine/types';
-import { $$main } from '../model';
+import { canCombinePdf } from '@moonvert/engine/pdf-settings';
+import { $$main, type PdfInput } from '../model';
 import type { FileGroup } from './helpers';
 import { groupFilesByType } from './helpers';
 
@@ -15,6 +16,34 @@ const nextStep = createEvent();
 const previousStep = createEvent();
 const setTargetFormat = createEvent<{ group: FileGroup; format: FileFormat }>();
 const reset = createEvent();
+
+type FileAction = 'individual' | 'combine';
+const actionChanged = createEvent<FileAction>();
+const $action = createStore<FileAction | null>(null)
+    .on(actionChanged, (_, action) => action)
+    .reset(reset, $$main.resetWizard, $$main.clearFiles);
+const $pdfActions = combine($$main.$appState, $action, ({ files }, action) => {
+    if (!files.length || !files.every((file): file is PdfInput => !!file.path && canCombinePdf(file.format))) return null;
+    const pdfCount = files.filter((file) => file.format === 'pdf').length;
+    if (files.length === 1 && pdfCount) return null;
+    const mixed = pdfCount > 0 && pdfCount < files.length;
+    const pdfOnly = pdfCount === files.length;
+    return {
+        files,
+        pdfOnly,
+        combining: action ? action === 'combine' : mixed,
+        individualLabel: mixed ? 'Convert separately' : pdfCount ? 'Compress' : 'Convert',
+        combineLabel: pdfOnly ? 'Merge' : 'Create PDF',
+    };
+});
+
+sample({
+    clock: initialize,
+    source: $pdfActions,
+    filter: (actions) => !!actions?.combining,
+    fn: (): FileAction => 'combine',
+    target: actionChanged,
+});
 
 const $initialized = createStore(false)
     .reset(reset)
@@ -96,7 +125,7 @@ sample({
     target: $configState,
 });
 
-// Compression is the only PDF action. Select it without a redundant format picker.
+// Individual PDFs always use compression.
 sample({
     clock: initialize,
     source: $groupedFiles,
@@ -209,6 +238,8 @@ sample({
 });
 
 export const $$configuration = {
+    $pdfActions,
+    actionChanged,
     $configState,
     $groupedFiles,
 

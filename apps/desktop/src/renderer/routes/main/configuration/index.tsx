@@ -1,3 +1,4 @@
+import { PdfWorkspace } from './pdf-workspace';
 import { PdfSettingsDialog } from './pdf-settings';
 import { useUnit } from 'effector-react';
 import { supportsImageSettings } from '@moonvert/engine/image-settings';
@@ -30,6 +31,10 @@ export function ConfigurationScreen() {
     const initialized = useUnit($$configuration.$initialized);
     const canProceed = useUnit($$configuration.$canProceedToNextStep);
 
+    const pdfActions = useUnit($$configuration.$pdfActions);
+    const actions = currentStepIndex === 0 ? pdfActions : null;
+    const combining = actions?.combining;
+
     const licenseState = useUnit($$license.$licenseState);
 
     useEffect(() => {
@@ -42,28 +47,32 @@ export function ConfigurationScreen() {
     const currentStepNumber = currentStepIndex + 1;
     const isOnSummary = initialized && currentStepIndex === steps.length;
     const isSingleStep = steps.length === 1;
+    const compact = !!actions || (isSingleStep && currentGroup === 'pdf');
+
+    const checkLicense = useCallback(() => {
+        if (!licenseState) return false;
+        if (licenseState.status === 'trial' && (licenseState.conversionsRemaining ?? 0) <= 0) {
+            $$license.setLicenseDialogOpen(true);
+            return false;
+        }
+        return true;
+    }, [licenseState]);
 
     const handleProceed = useCallback(() => {
         if (document.querySelector('[role="dialog"]')) return;
-        if (!canProceed && !isOnSummary) return;
+        if (!combining && !canProceed && !isOnSummary) return;
 
-        if (!licenseState) return;
+        if (!checkLicense()) return;
 
-        if (licenseState.status === 'trial') {
-            const remainingConversions = licenseState.conversionsRemaining ?? 0;
-            if (remainingConversions <= 0) {
-                $$license.setLicenseDialogOpen(true);
-                return;
-            }
-        }
-
-        if (isOnSummary || (currentStepIndex === 0 && isSingleStep)) {
+        if (actions?.combining) {
+            $$main.mergePdf({ files: actions.files, fileId: crypto.randomUUID() });
+        } else if (isOnSummary || (currentStepIndex === 0 && isSingleStep)) {
             $$main.startConversion();
             $$main.navigateTo($$main.Screens.Processing);
         } else {
             $$configuration.nextStep();
         }
-    }, [canProceed, isOnSummary, currentStepIndex, isSingleStep, licenseState]);
+    }, [actions, combining, canProceed, isOnSummary, currentStepIndex, isSingleStep, checkLicense]);
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -94,6 +103,12 @@ export function ConfigurationScreen() {
 
     const availableTargets = getAvailableTargetFormats(currentGroup);
 
+    function getSubmitLabel() {
+        if (actions?.combining) return actions.pdfOnly ? 'Merge PDFs' : 'Create PDF';
+        if (isSingleStep && currentGroup === 'pdf') return 'Compress';
+        return currentStepIndex === steps.length - 1 ? 'Convert' : 'Continue';
+    }
+
     const selectedFormat = selectedTargetFormats[currentGroup];
 
     const conversionAdjustedFiles = currentGroupFiles.map((file) => {
@@ -105,23 +120,69 @@ export function ConfigurationScreen() {
 
     return (
         <ScreenWrapper className="justify-between">
-            <div className={cn('flex flex-1 flex-col gap-6', isOnSummary ? 'relative h-full w-full' : '')}>
-                <div className={cn('gradient-bg relative flex w-full flex-col items-center px-0 pt-6.25', isOnSummary ? 'h-full' : 'h-[320px] gap-6 rounded-b-[20px] pb-6')}>
+            <div className={cn('flex min-h-0 flex-1 flex-col gap-6', isOnSummary ? 'relative h-full w-full' : '')}>
+                <div
+                    className={cn(
+                        'gradient-bg relative flex w-full flex-col items-center px-0 pt-6.25',
+                        isOnSummary ? 'h-full' : 'h-[320px] gap-6 rounded-b-[20px] pb-6',
+                        compact && 'h-52 shrink-0 rounded-b-3xl',
+                    )}
+                >
                     <div className="absolute top-0 left-0 size-full">
                         <DecorativeBackground className={cn(isOnSummary ? '' : 'rounded-b-3xl shadow')} topCloudOffset={20} />
                     </div>
                     <div className="z-10 flex flex-col items-center">
-                        <ProgressIndicator currentStep={currentStepNumber} totalSteps={totalSteps} />
+                        {actions ? (
+                            <fieldset
+                                aria-label="File action"
+                                className="no-drag relative mt-[41px] grid min-w-[218px] grid-cols-2 rounded-[8px] bg-white/10 p-[2px] text-[13px] text-white shadow-[inset_0_1px_2px_#0002] has-focus-visible:[&>span]:transition-none"
+                            >
+                                <span
+                                    aria-hidden
+                                    className={cn(
+                                        'pointer-events-none absolute inset-y-[2px] left-[2px] w-[calc(50%-2px)] rounded-[6px] bg-white/[0.21] shadow-[0_1px_3px_#0005,inset_0_1px_#ffffff20] motion-safe:transition-transform motion-safe:duration-180 motion-safe:ease-[cubic-bezier(.2,.8,.2,1)]',
+                                        combining && 'translate-x-full',
+                                    )}
+                                />
+                                {(['individual', 'combine'] as const).map((action) => (
+                                    <button
+                                        key={action}
+                                        type="button"
+                                        aria-pressed={(action === 'combine') === combining}
+                                        onClick={() => $$configuration.actionChanged(action)}
+                                        className="relative h-[26px] cursor-pointer rounded-[6px] px-3 font-medium whitespace-nowrap text-white/85 hover:text-white aria-pressed:text-white"
+                                    >
+                                        {action === 'combine' ? actions.combineLabel : actions.individualLabel}
+                                    </button>
+                                ))}
+                            </fieldset>
+                        ) : compact ? (
+                            <h2 className="mt-16 flex h-11 items-center text-xl font-bold text-white">Compress PDF</h2>
+                        ) : (
+                            <ProgressIndicator currentStep={currentStepNumber} totalSteps={totalSteps} />
+                        )}
 
                         {isOnSummary ? (
                             <SummaryScreenContent />
+                        ) : combining ? (
+                            <p className="mt-[12px] text-[12px] leading-4 text-white/[0.72]">
+                                {actions.files.length === 1 ? 'One image, one PDF page' : `${actions.files.length} files into one PDF`}
+                            </p>
                         ) : (
                             <>
-                                <div className="mt-8 flex flex-col items-center gap-4">
-                                    <GroupIcon group={currentGroup} />
-                                    <p className="text-popover-foreground text-2xl font-bold">{getGroupDisplayName(currentGroup)}</p>
-                                </div>
-                                <div className="mt-8 flex items-center gap-2">
+                                {!compact && (
+                                    <div className="mt-8 flex flex-col items-center gap-4">
+                                        <GroupIcon group={currentGroup} />
+                                        <p className="text-popover-foreground text-2xl font-bold">{getGroupDisplayName(currentGroup)}</p>
+                                    </div>
+                                )}
+                                <div
+                                    className={cn(
+                                        'flex items-center gap-2',
+                                        compact ? 'mt-[16px]' : 'mt-8',
+                                        actions && currentGroup === 'images' && 'relative [&>button]:absolute [&>button]:left-full [&>button]:ml-2',
+                                    )}
+                                >
                                     {currentGroup === 'pdf' ? (
                                         <PdfSettingsDialog />
                                     ) : (
@@ -149,7 +210,7 @@ export function ConfigurationScreen() {
                             </>
                         )}
                     </div>
-                    {!isOnSummary && currentGroup !== 'pdf' && (
+                    {!compact && !isOnSummary && currentGroup !== 'pdf' && (
                         <div className="absolute right-0 bottom-6 left-0 z-10 flex items-center justify-center">
                             <div className="dark:text-muted-foreground-softer flex items-center gap-1.5 text-sm text-[#C16783]">
                                 <span>Press</span>
@@ -164,8 +225,12 @@ export function ConfigurationScreen() {
                     )}
                 </div>
 
-                {!isOnSummary && (
-                    <FileListTable files={conversionAdjustedFiles} onRemoveFile={(fileId) => $$main.removeFile(fileId)} targetFormat={selectedFormat} group={currentGroup} />
+                {actions?.combining ? (
+                    <PdfWorkspace files={actions.files} />
+                ) : (
+                    !isOnSummary && (
+                        <FileListTable files={conversionAdjustedFiles} onRemoveFile={(fileId) => $$main.removeFile(fileId)} targetFormat={selectedFormat} group={currentGroup} />
+                    )
                 )}
             </div>
 
@@ -174,13 +239,7 @@ export function ConfigurationScreen() {
             ) : (
                 <div className="bg-secondary-foreground border-border flex items-center justify-between border-t px-4.25 pt-4.25 pb-5">
                     {currentStepIndex === 0 ? (
-                        <Button
-                            onClick={() => {
-                                $$main.navigateTo('home');
-                            }}
-                            disabled={false}
-                            variant="destructive-popover"
-                        >
+                        <Button tabIndex={0} className="h-8 px-4 transition-none focus-visible:ring-2" onClick={() => $$main.navigateTo('home')} variant="secondary">
                             Cancel
                         </Button>
                     ) : (
@@ -188,8 +247,14 @@ export function ConfigurationScreen() {
                             Back
                         </Button>
                     )}
-                    <Button disabled={!canProceed} onClick={handleProceed} variant="default">
-                        {isSingleStep && currentGroup === 'pdf' ? 'Compress' : currentStepIndex === steps.length - 1 ? 'Convert' : 'Continue'}
+                    <Button
+                        tabIndex={0}
+                        className="h-8 min-w-32 px-4 font-medium transition-transform duration-150 ease-out focus-visible:ring-2 motion-safe:active:scale-[.97]"
+                        disabled={!combining && !canProceed}
+                        onClick={handleProceed}
+                        variant="default"
+                    >
+                        {getSubmitLabel()}
                     </Button>
                 </div>
             )}

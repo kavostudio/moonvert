@@ -1,7 +1,12 @@
 import { randomBytes } from 'crypto';
 import { BrowserWindow, app, clipboard, dialog, ipcMain, shell } from 'electron';
 import { copyFile, mkdir, writeFile } from 'fs/promises';
-import { join } from 'path';
+import { extname, isAbsolute, join } from 'path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { canCombinePdf, pdfInputs } from '@moonvert/engine/pdf-settings';
+import { z } from 'zod';
+import { electronConversionRuntime } from './conversion-runtime';
 import { config } from 'shared/config/app-config';
 import {
     AllowedConversionOptions,
@@ -16,39 +21,60 @@ import { IPCChannels, type IPCRequest, type IPCResponse } from 'shared/ipc/ipc-c
 import { processShapefileBundle } from './utils';
 import { logDebug } from 'main/utils/debug-logger';
 
+const previewRequest = z.strictObject({
+    path: z.string().refine((path) => isAbsolute(path) && canCombinePdf(extname(path).slice(1).toLowerCase())),
+    index: z.int().nonnegative(),
+});
+const previewResult = z.object({ pages: z.int().positive(), jpeg: z.base64() });
+
 export function registerFileHandlers(): void {
-    ipcMain.handle(IPCChannels.files.selectFiles, async (event): Promise<IPCResponse<'file:select-files'>> => {
+    ipcMain.handle(IPCChannels.files.previewPage, async (_, request: unknown): Promise<IPCResponse<'file:preview-page'>> => {
+        const input = previewRequest.safeParse(request);
+        const helper = electronConversionRuntime().nativeHelperPath;
+        if (!input.success || !helper) return null;
+        try {
+            const { stdout } = await promisify(execFile)(helper, ['pdf', 'preview', input.data.path, String(input.data.index)], { timeout: 10000, maxBuffer: 4 * 1024 * 1024 });
+            return previewResult.parse(JSON.parse(stdout));
+        } catch {
+            return null;
+        }
+    });
+
+    ipcMain.handle(IPCChannels.files.selectFiles, async (event, filter: IPCRequest<'file:select-files'>): Promise<IPCResponse<'file:select-files'>> => {
         // Get the window that made the request
         const window = BrowserWindow.fromWebContents(event.sender);
 
         const result = await dialog.showOpenDialog(window!, {
             properties: ['openFile', 'multiSelections'],
-            filters: [
-                {
-                    name: 'All Supported Files',
-                    extensions: Object.keys(AllowedConversionOptions),
-                },
-                {
-                    name: 'Geo Files',
-                    extensions: Object.keys(GeoConversionOptions),
-                },
-                {
-                    name: 'Image Files',
-                    extensions: Object.keys(ImageConversionOptions),
-                },
-                {
-                    name: 'Documents and Ebooks',
-                    extensions: [...Object.keys(DocumentConversionOptions), ...Object.keys(EbookConversionOptions)],
-                },
-                {
-                    name: 'Videos',
-                    extensions: Object.keys(VideoConversionOptions),
-                },
-                {
-                    name: 'Audio Files',
-                    extensions: Object.keys(AudioConversionOptions),
-                },
-            ],
+            filters:
+                filter === 'pdf'
+                    ? [{ name: 'PDFs and images', extensions: [...pdfInputs] }]
+                    : [
+                          {
+                              name: 'All Supported Files',
+                              extensions: Object.keys(AllowedConversionOptions),
+                          },
+                          {
+                              name: 'Geo Files',
+                              extensions: Object.keys(GeoConversionOptions),
+                          },
+                          {
+                              name: 'Image Files',
+                              extensions: Object.keys(ImageConversionOptions),
+                          },
+                          {
+                              name: 'Documents and Ebooks',
+                              extensions: [...Object.keys(DocumentConversionOptions), ...Object.keys(EbookConversionOptions)],
+                          },
+                          {
+                              name: 'Videos',
+                              extensions: Object.keys(VideoConversionOptions),
+                          },
+                          {
+                              name: 'Audio Files',
+                              extensions: Object.keys(AudioConversionOptions),
+                          },
+                      ],
         });
 
         if (result.canceled || result.filePaths.length === 0) {

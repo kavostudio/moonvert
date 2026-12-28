@@ -12,7 +12,7 @@
         },
         "@moonvert/cli#compile": {
             "dependsOn": ["^typecheck"],
-            "outputs": ["$TURBO_ROOT$/dist/cli/**", "$TURBO_ROOT$/dist/pdf/**"]
+            "outputs": ["$TURBO_ROOT$/dist/cli/**", "$TURBO_ROOT$/dist/moonvert-native/**"]
         },
         "@moonvert/cli#build": {
             "dependsOn": ["compile"],

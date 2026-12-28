@@ -1,3 +1,4 @@
+import { convertPdf } from './document/pdf-converter';
 import { DownloadDeclined } from './installed-engine';
 import { availableParallelism } from 'node:os';
 import pLimit from 'p-limit';
@@ -27,7 +28,7 @@ export class ConversionManager {
         const report = (current: ConversionProgress) => onProgress({ ...counts, current });
 
         async function run(request: ConversionRequest): Promise<ConversionResult> {
-            const { fileId, sourceFormat, targetFormat } = request;
+            const { fileId } = request;
             function fail(error: string, reason?: 'download-declined'): ConversionResult {
                 counts.failed++;
                 report({ ...createConversionProgress.failed({ fileId, error }), reason });
@@ -35,20 +36,19 @@ export class ConversionManager {
             }
 
             if (signal.aborted) return fail(getAbortErrorMessage(signal));
-            const converter = getConverter(sourceFormat, targetFormat);
-            if (!converter) return fail(`No converter available for ${sourceFormat} to ${targetFormat}`);
-
+            const reportProgress = (progress: ConversionProgress) => {
+                if (progress.status === 'processing' && !signal.aborted) report(progress);
+            };
             let result: ConversionResult;
             try {
-                // Report the terminal state only after updating the batch counters.
-                result = await converter(
-                    request,
-                    (progress) => {
-                        if (progress.status === 'processing' && !signal.aborted) report(progress);
-                    },
-                    signal,
-                    runtime,
-                );
+                if ('operation' in request) {
+                    result = await convertPdf(request, reportProgress, signal, runtime);
+                } else {
+                    const { sourceFormat, targetFormat } = request;
+                    const converter = getConverter(sourceFormat, targetFormat);
+                    if (!converter) return fail(`No converter available for ${sourceFormat} to ${targetFormat}`);
+                    result = await converter(request, reportProgress, signal, runtime);
+                }
             } catch (error) {
                 if (signal.aborted) return fail(getAbortErrorMessage(signal));
                 if (error instanceof DownloadDeclined) return fail(error.message, 'download-declined');

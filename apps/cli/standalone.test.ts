@@ -385,3 +385,41 @@ test('PDF compression preserves originals and rejects protected documents and im
     assert.equal(await readFile(join(cwd, 'scan.pdf'), 'utf8'), original);
     assert.equal((await readdir(join(cwd, 'out'))).length, 3);
 });
+
+test('mergePdf creates one ordered PDF per job and never exports a partial merge', async (t) => {
+    const cwd = await mkdtemp(join(tmpdir(), 'moonvert merge '));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const root = resolve('../../dist/standalone');
+    execFileSync(join(root, 'ffmpeg/darwin-arm64/ffmpeg'), ['-v', 'error', '-f', 'lavfi', '-i', 'color=size=80x40', '-frames:v', '1', 'cover art.png'], { cwd });
+    const source = samplePdf();
+    await writeFile(join(cwd, 'scan.pdf'), source);
+    await writeFile(join(cwd, 'form.pdf'), samplePdf('/AcroForm << /Fields [] >>'));
+    const conversions = [
+        { fileId: 'mixed', operation: 'mergePdf', sourcePaths: ['scan.pdf', 'cover art.png', 'scan.pdf'] },
+        { fileId: 'image', operation: 'mergePdf', sourcePaths: ['cover art.png'] },
+        { fileId: 'blocked', operation: 'mergePdf', sourcePaths: ['scan.pdf', 'form.pdf'] },
+    ];
+    const child = spawnSync(join(root, 'moonvert'), ['convert'], { cwd, encoding: 'utf8', input: JSON.stringify({ outputDirectory: 'out', conversions }) });
+    assert.equal(child.status, 1, child.stderr);
+    const success = z.object({ success: z.literal(true), tempPath: z.string(), suggestedFileName: z.string() });
+    const {
+        results: [mixed, image],
+    } = z
+        .object({ results: z.tuple([success, success, z.object({ success: z.literal(false), error: z.string().regex(/forms/) })]) })
+        .parse(JSON.parse(child.stdout.trim().split('\n').at(-1) ?? ''));
+    assert.equal(mixed.suggestedFileName, 'Combined.pdf');
+    assert.equal(image.suggestedFileName, 'cover art.pdf');
+    const inspect = `import PDFKit
+    for path in CommandLine.arguments.dropFirst() {
+        let pdf = PDFDocument(url:URL(fileURLWithPath:path))!
+        print((0..<pdf.pageCount).map { Int(pdf.page(at:$0)!.bounds(for:.mediaBox).width) })
+    }`;
+    const pages = execFileSync('swift', ['-', mixed.tempPath, image.tempPath], { input: inspect, encoding: 'utf8' });
+    assert.equal(pages.trim(), '[60, 80, 60]\n[80]');
+    const helper = join(root, 'moonvert-native/darwin-arm64/moonvert-native');
+    const preview = execFileSync(helper, ['pdf', 'preview', mixed.tempPath, '1'], { encoding: 'utf8' });
+    z.object({ pages: z.literal(3), jpeg: z.base64().startsWith('/9j/') }).parse(JSON.parse(preview));
+    assert.equal(spawnSync(helper, ['pdf', 'preview', mixed.tempPath, '3']).status, 2);
+    assert.equal(await readFile(join(cwd, 'scan.pdf'), 'utf8'), source);
+    assert.equal((await readdir(join(cwd, 'out'))).length, 2);
+});

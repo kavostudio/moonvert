@@ -1,4 +1,4 @@
-import { pdfCapabilities, pdfOptions } from '@moonvert/engine/pdf-settings';
+import { pdfCapabilities, pdfMergeRequest, pdfOptions } from '@moonvert/engine/pdf-settings';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -29,6 +29,7 @@ const file = z.object({
 });
 const documentFormat = z.union([DocumentFileFormatZod, EbookFileFormatZod]);
 const conversion = z.union([
+    pdfMergeRequest.transform((request) => ({ ...request, sourcePaths: request.sourcePaths.map((path) => resolve(path)) })),
     file.extend({ sourceFormat: ImageFileFormatZod, targetFormat: ImageFileFormatZod, imageOptions: imageOptions.optional() }),
     file.extend({ sourceFormat: StructuredFileFormatZod, targetFormat: StructuredFileFormatZod }),
     file.extend({ sourceFormat: AudioFileFormatZod, targetFormat: AudioFileFormatZod, audioOptions: audioOptions.optional() }),
@@ -59,7 +60,7 @@ function runtime(outputDirectory: string): ConversionRuntime {
     return {
         outputDirectory: resolve(outputDirectory),
         workerDirectory: join(import.meta.dirname, 'workers'),
-        pdfPath: process.platform === 'darwin' ? join(dist, 'pdf', platform, 'pdf') : undefined,
+        nativeHelperPath: process.platform === 'darwin' ? join(dist, 'moonvert-native', platform, 'moonvert-native') : undefined,
         ffmpegPath: development && !existsSync(ffmpeg) ? 'ffmpeg' : ffmpeg,
         engines: modular
             ? createEngines({

@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { OctagonX, X } from 'lucide-react';
 import { cn } from 'renderer/lib/utils';
 import { FileGroup, getGroupDisplayName } from 'renderer/routes/main/configuration/helpers';
@@ -14,14 +14,17 @@ type FileListTableProps = {
 };
 
 export function FileListTable({ files, targetFormat, onRemoveFile, group }: FileListTableProps) {
+    const reducedMotion = useReducedMotion();
     const anyWarning = files.some((f) => f.state === 'ready' && f.convertible === false);
 
     return (
-        <div className="flex w-full flex-1 flex-col gap-3">
+        <div className="flex min-h-0 w-full flex-1 flex-col gap-3">
             <div className="flex items-center justify-between gap-1.5 px-5 py-0">
-                <div className="flex items-end gap-2">
-                    <p className="text-popover text-lg leading-none font-bold">Your {getGroupDisplayName(group).toLowerCase()} files</p>
-                    <p className="text-muted-softer text-xs leading-none">{files.length} files</p>
+                <div className="flex h-8 items-center gap-2">
+                    <p className="text-popover text-lg leading-none font-bold">{getGroupDisplayName(group)}</p>
+                    <p className="text-muted text-sm leading-none">
+                        {files.length} {files.length === 1 ? 'file' : 'files'}
+                    </p>
                 </div>
                 {anyWarning && targetFormat && (
                     <div className="text-popover-destructive flex items-center gap-1.5">
@@ -44,40 +47,38 @@ export function FileListTable({ files, targetFormat, onRemoveFile, group }: File
                 <div className="flex h-full w-8 shrink-0 items-center" />
             </div>
 
-            <div className="overflow-x-hidden px-1 [scrollbar-gutter:stable]">
-                <div className="no-drag flex max-h-72 w-full flex-col gap-1 overflow-y-auto">
-                    <AnimatePresence initial={false}>
+            <div className="relative min-h-0 flex-1 overflow-hidden">
+                <div className="no-drag relative flex h-full w-full flex-col overflow-y-auto">
+                    <AnimatePresence initial={false} mode="popLayout">
                         {files.map((file) => {
                             const hasWarning = Boolean(targetFormat && file.state === 'ready' && file.convertible === false);
 
                             return (
                                 <motion.div
-                                    animate={{ opacity: 1, height: 'auto' }}
-                                    className={cn(`flex items-center gap-1 px-5 py-0`, {
+                                    className={cn(`flex min-h-11 items-center gap-1 px-5`, {
                                         'bg-destructive': hasWarning,
                                     })}
-                                    exit={{ opacity: 0, height: 0 }}
-                                    initial={{ opacity: 1, height: 'auto' }}
+                                    exit={{ opacity: 0 }}
                                     key={file.id}
-                                    layout="size"
-                                    transition={{ duration: 0.2, ease: 'easeOut' }}
+                                    layout={reducedMotion ? false : 'position'}
+                                    transition={{ duration: 0.1, layout: { duration: 0.16, ease: [0.2, 0.8, 0.2, 1] } }}
                                 >
-                                    <div className="flex min-h-0 min-w-0 flex-1 items-center gap-1.5 pt-1">
+                                    <div className="flex min-h-0 min-w-0 flex-1 items-center gap-1.5">
                                         <p className="text-popover flex-1 overflow-hidden text-base overflow-ellipsis whitespace-nowrap">{file.name}</p>
                                     </div>
-                                    <p className="text-muted w-20 shrink-0 overflow-hidden text-base overflow-ellipsis whitespace-nowrap">{file.format}</p>
+                                    <p className="text-muted w-20 shrink-0 overflow-hidden text-sm overflow-ellipsis whitespace-nowrap uppercase">{file.format}</p>
                                     <p className="text-muted w-20 shrink-0 overflow-hidden text-base overflow-ellipsis whitespace-nowrap">{formatFileSize(file.size)}</p>
 
                                     <button
                                         className={cn(
-                                            'flex size-4.5 shrink-0 items-center justify-center',
+                                            'hover:bg-secondary flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg',
                                             hasWarning ? 'bg-popover-destructive text-popover-foreground rounded-md' : 'text-muted',
                                         )}
                                         onClick={() => onRemoveFile(file.id)}
                                         type="button"
-                                        tabIndex={-1}
+                                        aria-label={'Remove ' + file.name}
                                     >
-                                        <X className={cn('size-3.25')} />
+                                        <X className={cn('size-4')} />
                                     </button>
                                 </motion.div>
                             );
