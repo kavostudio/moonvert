@@ -37,7 +37,11 @@ export function CompleteScreen() {
     const compareSizes =
         originalSize > 0 &&
         completedFiles.every(
-            (file) => file.format === 'pdf' || isConvertableImageFormat(file.format) || isConvertableVideoFormat(file.format) || isConvertableAudioFormat(file.format),
+            (file) =>
+                (file.format === 'pdf' && file.targetFormat === 'pdf') ||
+                isConvertableImageFormat(file.format) ||
+                isConvertableVideoFormat(file.format) ||
+                isConvertableAudioFormat(file.format),
         );
 
     const handleCopy = async () => {
