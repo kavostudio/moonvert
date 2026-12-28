@@ -13,7 +13,7 @@ type EngineSources = Record<Engine, LocalEngine> | (InstalledEngines & { client:
 export type ConversionRuntime = {
     outputDirectory: string;
     workerDirectory: string;
-    pdfPath?: string;
+    nativeHelperPath?: string;
     ffmpegPath: string;
     engines: ReturnType<typeof createEngines>;
     scriptPath: string | null;

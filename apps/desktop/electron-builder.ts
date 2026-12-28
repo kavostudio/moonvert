@@ -151,6 +151,6 @@ export default {
         compression: 'maximum',
         asarUnpack: ['**/*.node'],
         asar: true,
-        extraResources: [...resourcesByBuild[buildType], { from: '../../dist/pdf/darwin-${arch}/pdf', to: 'pdf/pdf' }],
+        extraResources: [...resourcesByBuild[buildType], { from: '../../dist/moonvert-native/darwin-${arch}/moonvert-native', to: 'moonvert-native/moonvert-native' }],
     },
 } satisfies Configuration;
