@@ -2,8 +2,9 @@ import { ipcRenderer } from 'electron';
 import { IPCChannels, IPCEvents, type IPCEventData, type IPCRequest, type IPCResponse } from 'shared/ipc/ipc-config';
 
 export const fileAPI = {
-    selectFiles: (): Promise<IPCResponse<'file:select-files'>> => {
-        return ipcRenderer.invoke(IPCChannels.files.selectFiles);
+    previewPage: (request: IPCRequest<'file:preview-page'>): Promise<IPCResponse<'file:preview-page'>> => ipcRenderer.invoke(IPCChannels.files.previewPage, request),
+    selectFiles: (filter?: IPCRequest<'file:select-files'>): Promise<IPCResponse<'file:select-files'>> => {
+        return ipcRenderer.invoke(IPCChannels.files.selectFiles, filter);
     },
 
     saveDroppedFile: (fileName: string, fileData: ArrayBuffer): Promise<IPCResponse<'file:save-dropped-file'>> => {

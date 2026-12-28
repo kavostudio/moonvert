@@ -100,8 +100,11 @@ export type FileWithMetadata = {
 
 export type FailedFile = FileWithMetadata & { state: 'failed' };
 
+export type PdfInput = FileWithMetadata & { path: string };
+
 type AppState = {
     currentScreen: ScreenType;
+    mergeInputs?: PdfInput[];
     files: FileWithMetadata[];
 };
 
@@ -112,6 +115,7 @@ const resetWizard = createEvent();
 
 const addFiles = createEvent<FileWithMetadata[]>();
 const filesOpenedWith = createEvent<FileWithMetadata[]>();
+const reorderPdfFiles = createEvent<PdfInput[]>();
 const removeFile = createEvent<string>(); // fileId
 const clearFiles = createEvent();
 
@@ -138,6 +142,7 @@ const $audioOptions = createStore<AudioOptions | null>(null)
     .reset(resetWizard, clearFiles);
 
 const startConversion = createEvent();
+const mergePdf = createEvent<{ files: PdfInput[]; fileId: string }>();
 
 const cancelAllConversions = createEvent();
 const downloadsDeclined = createEvent();
@@ -163,6 +168,11 @@ const cancelAllConversionsFx = createEffect(async () => {
 
 const convertFx = createEffect(async () => {
     const state = $appState.getState();
+
+    if (state.mergeInputs) {
+        const sourcePaths = state.mergeInputs.map((file) => file.path);
+        return window.App.conversion.convertBatch({ conversions: [{ fileId: state.files[0].id, operation: 'mergePdf', sourcePaths }] });
+    }
 
     const filesToConvert = state.files.filter((f) => f.state !== 'idle' && f.path);
 
@@ -217,9 +227,28 @@ const $appState = createStore<AppState>({
     currentScreen: Screens.Home,
     files: [],
 })
+    .on(
+        mergePdf,
+        (_, { files, fileId }): AppState => ({
+            currentScreen: Screens.Processing,
+            mergeInputs: files,
+            files: [
+                {
+                    id: fileId,
+                    name: files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '.pdf') : 'Combined.pdf',
+                    format: 'pdf',
+                    targetFormat: 'pdf',
+                    size: files.reduce((total, file) => total + file.size, 0),
+                    state: 'converting',
+                    progress: 0,
+                },
+            ],
+        }),
+    )
     .on(clearFiles, (state) => ({
         ...state,
         files: [],
+        mergeInputs: undefined,
     }))
     .on(addFiles, (state, newFiles) => ({
         ...state,
@@ -227,9 +256,11 @@ const $appState = createStore<AppState>({
     }))
     .on(filesOpenedWith, (state, newFiles) => ({
         ...state,
-        files: [...state.files, ...newFiles],
+        mergeInputs: undefined,
+        files: [...(state.mergeInputs ?? state.files), ...newFiles],
         currentScreen: Screens.Configuration,
     }))
+    .on(reorderPdfFiles, (state, files) => ({ ...state, files }))
     .on(removeFile, (state, fileId) => ({
         ...state,
         files: state.files.filter((file) => file.id !== fileId),
@@ -238,6 +269,7 @@ const $appState = createStore<AppState>({
         ...state,
         currentScreen: Screens.Home,
         files: [],
+        mergeInputs: undefined,
     }));
 
 sample({
@@ -248,6 +280,7 @@ sample({
             return {
                 ...state,
                 files: [],
+                mergeInputs: undefined,
                 currentScreen: screen,
             };
         }
@@ -318,7 +351,8 @@ sample({
     fn: (state) => ({
         ...state,
         currentScreen: Screens.Configuration,
-        files: state.files.map((file) => {
+        mergeInputs: undefined,
+        files: (state.mergeInputs ?? state.files).map((file) => {
             return {
                 ...file,
                 state: 'idle',
@@ -406,7 +440,7 @@ sample({
 });
 
 sample({
-    clock: startConversion,
+    clock: [startConversion, mergePdf],
     target: convertFx,
 });
 
@@ -500,12 +534,14 @@ export const $$main = {
 
     addFiles,
     filesOpenedWith,
+    reorderPdfFiles,
     removeFile,
     clearFiles,
 
     updateFileTargetFormat,
 
     startConversion,
+    mergePdf,
     cancelAllConversions,
     updateFileProgress,
     updateFileSavedPath,
