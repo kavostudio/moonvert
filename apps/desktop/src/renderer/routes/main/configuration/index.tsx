@@ -11,7 +11,7 @@ import { supportsVideoSettings } from '@moonvert/engine/video-settings';
 import { VideoSettingsDialog } from './video-settings';
 import { ImageSettingsDialog } from './image-settings';
 import { Plus } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect } from 'react';
 import { DecorativeBackground } from 'renderer/components/decorative-background';
 import { FileListTable } from 'renderer/components/file-list-table';
 import { GroupIcon } from 'renderer/components/group-icon';
@@ -56,9 +56,9 @@ export function ConfigurationScreen() {
     const compact = !!actions || canCompress;
 
     const pdf = isSingleStep && currentGroup === 'pdf' && currentGroupFiles.length === 1 ? currentGroupFiles[0] : undefined;
-    const [editingId, setEditingId] = useState<string>();
+    const editingId = useUnit($$configuration.$editingId);
     const editing = !!pdf?.path && pdf.id === editingId;
-    const editor = usePdfEditor(editing ? pdf?.path : undefined);
+    const editor = usePdfEditor(editing ? pdf : undefined);
     const plan = editing ? editor.output : null;
     const disabled = editing ? !plan : !combining && !canProceed;
     const checkLicense = useCallback(() => {
@@ -127,7 +127,7 @@ export function ConfigurationScreen() {
             label: isPdf ? 'Convert' : (actions?.individualLabel ?? 'Convert'),
             active: !editing && !combining && !limit,
             select: () => {
-                setEditingId(undefined);
+                $$configuration.editingChanged(null);
                 $$configuration.actionChanged('individual');
                 if (limit) $$configuration.compressionChanged({ group: currentGroup, compression: null });
             },
@@ -138,13 +138,13 @@ export function ConfigurationScreen() {
             label: 'Compress',
             active: !editing && !combining && !!limit,
             select: () => {
-                setEditingId(undefined);
+                $$configuration.editingChanged(null);
                 $$configuration.actionChanged('individual');
                 if (!limit) $$configuration.compressionChanged({ group: currentGroup, compression: defaultLimit(currentGroup) });
             },
         });
     if (actions) modes.push({ label: actions.combineLabel, active: actions.combining, select: () => $$configuration.actionChanged('combine') });
-    if (pdf?.path) modes.push({ label: 'Edit', active: editing, select: () => setEditingId(pdf.id) });
+    if (pdf?.path) modes.push({ label: 'Edit', active: editing, select: () => $$configuration.editingChanged(pdf.id) });
     const activeMode = modes.findIndex((mode) => mode.active);
 
     function getSubmitLabel() {

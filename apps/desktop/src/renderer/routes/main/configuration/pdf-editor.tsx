@@ -2,59 +2,51 @@ import { useEffect, useRef, useState } from 'react';
 import { RotateCw, Scissors, Trash2, Undo2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from 'renderer/components/ui/dialog';
 import { cn } from 'renderer/lib/utils';
-import { editPages, initialDraft, outputPages, type PageDraft, type PageAction } from './page-edits';
+import { useUnit } from 'effector-react';
+import { Button } from 'renderer/components/ui/button';
+import { $$configuration } from './model';
+import { createPreviews, Thumbnail } from './pdf-thumbnail';
+import { initialDraft, outputPages } from './page-edits';
 
-type DocumentDraft = { path: string; previews: Map<number, string>; count: number; draft: PageDraft; history: PageDraft[] };
-
-export function usePdfEditor(path: string | undefined) {
-    const [document, setDocument] = useState<DocumentDraft>();
-    const [error, setError] = useState(false);
+export function usePdfEditor(file?: { id: string; path?: string }) {
+    const session = useUnit($$configuration.$pageSession);
+    const fileId = file?.id;
+    const path = file?.path;
+    const [resources, setResources] = useState<{ fileId: string; previews: ReturnType<typeof createPreviews> | null }>();
     useEffect(() => {
-        if (!path || document?.path === path) return;
+        if (!path || !fileId) {
+            if (resources?.previews === null) setResources(undefined);
+            return;
+        }
+        if (resources?.fileId === fileId) return;
         let active = true;
-        setError(false);
-        window.App.file.previewPage({ path, index: 0 }).then(
-            (result) => {
+        window.App.file
+            .previewPage({ path, index: 0 })
+            .catch(() => null)
+            .then((result) => {
                 if (!active) return;
-                if (!result) {
-                    setError(true);
-                    return;
-                }
-                setDocument({ path, previews: new Map([[0, result.jpeg]]), count: result.pages, draft: initialDraft(result.pages), history: [] });
-            },
-            () => {
-                if (active) setError(true);
-            },
-        );
+                if (result) $$configuration.pagesLoaded({ fileId, count: result.pages });
+                setResources({ fileId, previews: result ? createPreviews(path, result.jpeg) : null });
+            });
         return () => {
             active = false;
         };
-    }, [path, document?.path]);
-    const current = document?.path === path ? document : undefined;
-    const { pages, selected } = current?.draft ?? initialDraft(0);
-    const parts = 1 + pages.filter((p) => p.splitBefore).length;
+    }, [path, fileId, resources]);
+    const current = resources && resources.fileId === fileId ? resources.previews : undefined;
+    const draft = session && session.fileId === fileId ? session.draft : initialDraft(0);
+    const { pages, selected } = draft;
+    const parts = 1 + pages.filter((page) => page.splitBefore).length;
     const extract = selected.length > 0;
-
-    function dispatch(action: PageAction | { type: 'undo' }) {
-        setDocument((prev) => {
-            if (!prev) return prev;
-            const { history, draft } = prev;
-            if (action.type === 'undo') return { ...prev, draft: history.at(-1) ?? draft, history: history.slice(0, -1) };
-            const next = editPages(draft, action);
-            return { ...prev, draft: next, history: next.pages === draft.pages ? history : [...history.slice(-19), draft] };
-        });
-    }
-    const canUndo = !!current?.history.length;
-    const changed = current && (pages.length !== current.count || pages.some((page, i) => page.index !== i || page.rotation !== 0 || page.splitBefore));
+    const changed = session && (pages.length !== session.count || pages.some((page, i) => page.index !== i || page.rotation !== 0 || page.splitBefore));
     return {
         pages,
         selected,
         parts,
-        dispatch,
-        canUndo,
+        dispatch: $$configuration.pageAction,
+        canUndo: !!session?.history.length,
         current,
-        error,
-        output: current && (extract || changed) ? outputPages(current.draft) : null,
+        error: current === null,
+        output: current && (extract || changed) ? outputPages(draft) : null,
         label: extract ? 'Extract PDF' : parts > 1 ? 'Split PDF' : 'Save PDF',
     };
 }
@@ -68,86 +60,26 @@ export function PageTools({ editor }: { editor: Editor }) {
             {selected.length ? (
                 <>
                     <span>{selected.length} selected</span>
-                    <button type="button" className="bg-terciary flex cursor-pointer items-center gap-2 rounded-md px-3 py-2" onClick={() => dispatch({ type: 'rotate' })}>
+                    <Button tabIndex={0} variant="terciary" type="button" className="h-8 px-3 text-sm text-white" onClick={() => dispatch({ type: 'rotate' })}>
                         <RotateCw size={14} />
                         Rotate
-                    </button>
-                    <button
+                    </Button>
+                    <Button
+                        tabIndex={0}
+                        variant="terciary"
                         type="button"
                         disabled={selected.length === pages.length}
-                        className="bg-terciary flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 disabled:opacity-40"
+                        className="h-8 px-3 text-sm text-white"
                         onClick={() => dispatch({ type: 'remove' })}
                     >
                         <Trash2 size={14} />
                         Remove
-                    </button>
+                    </Button>
                 </>
             ) : (
                 <span className="text-white/75">{parts > 1 ? `${parts} PDFs · Saved as a ZIP` : 'Reorder, rotate, extract or split pages.'}</span>
             )}
         </div>
-    );
-}
-
-// Each preview launches the native helper. Queue visible thumbnails instead of spawning one process per page.
-let queue = Promise.resolve();
-function Thumbnail({ document, index, rotation, large = false }: { document: DocumentDraft; index: number; rotation: number; large?: boolean }) {
-    const { path, previews } = document;
-    const ref = useRef<HTMLSpanElement>(null);
-    const [src, setImage] = useState<string | null | undefined>(() => previews.get(index));
-    useEffect(() => {
-        if (!ref.current) return;
-        let visible = false;
-        let release: ReturnType<typeof setTimeout>;
-        const observer = new IntersectionObserver(
-            ([entry]) => {
-                visible = entry.isIntersecting;
-                clearTimeout(release);
-                if (!visible) {
-                    // Moving a keyed tile can briefly interrupt its intersection with the grid.
-                    release = setTimeout(() => setImage(undefined), 500);
-                    return;
-                }
-                const cached = previews.get(index);
-                if (cached) {
-                    setImage(cached);
-                    return;
-                }
-                queue = queue.then(async () => {
-                    if (!visible) return;
-                    const jpeg = previews.get(index) ?? (await window.App.file.previewPage({ path, index }).catch(() => null))?.jpeg;
-                    if (!visible) return;
-                    if (jpeg) {
-                        previews.set(index, jpeg);
-                        // Bound retained previews when scrolling through long documents.
-                        if (previews.size > 32) previews.delete(previews.keys().next().value ?? index);
-                    }
-                    setImage(jpeg ?? null);
-                });
-            },
-            { rootMargin: '180px' },
-        );
-        observer.observe(ref.current);
-        return () => {
-            visible = false;
-            clearTimeout(release);
-            observer.disconnect();
-        };
-    }, [path, previews, index]);
-    return (
-        <span ref={ref} className={cn('flex items-center justify-center', large ? 'h-[70vh] w-full' : 'h-32 w-26')}>
-            {src ? (
-                <img
-                    draggable={false}
-                    alt={`Page ${index + 1}`}
-                    src={`data:image/jpeg;base64,${src}`}
-                    className={cn('rounded-sm object-contain shadow-md motion-safe:transition-transform', rotation % 180 ? 'max-h-[76%] max-w-full' : 'max-h-full max-w-full')}
-                    style={{ transform: `rotate(${rotation}deg)` }}
-                />
-            ) : (
-                <span className="text-muted text-sm">{src === null ? 'Unavailable' : '…'}</span>
-            )}
-        </span>
     );
 }
 

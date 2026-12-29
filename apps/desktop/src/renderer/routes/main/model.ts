@@ -67,40 +67,40 @@ export type FileWithMetadata = {
     name: string;
     size: number;
     path?: string;
-    compression?: Compression;
-    pageEdits?: PdfPageEdits;
+
     isBundle?: boolean; // True for shapefiles
     bundleFiles?: string[]; // List of component extensions
 
     format: FileFormat;
 
     state: FileState;
-} & (
-    | {
-          state: 'idle';
-      }
-    | ({
-          state: 'ready';
-          convertible: boolean;
-      } & Formats)
-    | ({
-          state: 'converting';
-          progress: number;
-      } & Formats)
-    | ({
-          state: 'completed';
-          resultPath: string;
-          isSaving?: boolean;
-          suggestedFileName: string;
-          convertedSize: number;
-          progress: 100;
-      } & Formats)
-    | ({
-          state: 'failed';
-          declined?: boolean;
-          message: string;
-      } & Formats)
-);
+} & ({ compression?: Compression; pageEdits?: never } | { compression?: never; pageEdits: PdfPageEdits }) &
+    (
+        | {
+              state: 'idle';
+          }
+        | ({
+              state: 'ready';
+              convertible: boolean;
+          } & Formats)
+        | ({
+              state: 'converting';
+              progress: number;
+          } & Formats)
+        | ({
+              state: 'completed';
+              resultPath: string;
+              isSaving?: boolean;
+              suggestedFileName: string;
+              convertedSize: number;
+              progress: 100;
+          } & Formats)
+        | ({
+              state: 'failed';
+              declined?: boolean;
+              message: string;
+          } & Formats)
+    );
 
 export type FailedFile = FileWithMetadata & { state: 'failed' };
 
@@ -172,6 +172,12 @@ const cancelAllConversionsFx = createEffect(async () => {
     await window.App.conversion.cancelAllConversions();
 });
 
+function getPdfOptions(file: FileWithMetadata, maxBytes: number | undefined) {
+    if (file.pageEdits) return { pages: file.pageEdits };
+    if (file.compression && 'quality' in file.compression) return file.compression;
+    if (maxBytes) return { maxBytes };
+}
+
 const convertFx = createEffect(async () => {
     const state = $appState.getState();
 
@@ -215,7 +221,7 @@ const convertFx = createEffect(async () => {
                     ...baseRequest,
                     sourceFormat: file.format,
                     targetFormat: file.targetFormat,
-                    pdfOptions: file.pageEdits ? { pages: file.pageEdits } : compression && 'quality' in compression ? compression : maxBytes ? { maxBytes } : undefined,
+                    pdfOptions: getPdfOptions(file, maxBytes),
                 };
             }
             if (isConvertableImageFormat(file.format) && isImageTargetFormat(file.targetFormat)) {
@@ -420,7 +426,7 @@ sample({
         return {
             ...state,
             files: state.files.map((file) => {
-                if (file.state === 'idle' || file.id !== fileId) return file;
+                if (file.state !== 'converting' || file.id !== fileId) return file;
 
                 if (progress.status === 'processing') {
                     return {
@@ -556,7 +562,7 @@ const $allFilesProcessed = createStore<boolean>(false).on([$appState.map((state)
 sample({
     source: $appState,
     clock: $allFilesProcessed,
-    filter: (_, isProcessed) => isProcessed === true,
+    filter: (state, isProcessed) => state.currentScreen === Screens.Processing && isProcessed,
     fn: (state) => {
         const failed = state.files.filter((f) => f.state === 'failed').length;
 

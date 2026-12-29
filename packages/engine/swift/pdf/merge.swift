@@ -24,17 +24,22 @@ func mergePDF(sources: [URL], output: URL) throws {
 }
 
 // Resolve destinations while the source still owns its pages.
-private func copyBookmarks(_ root: PDFOutline, to parent: PDFOutline, depth: Int = 0) throws {
+func copyBookmarks(_ root: PDFOutline, to parent: PDFOutline, depth: Int = 0,
+                   mapPage: (PDFPage) -> PDFPage? = { $0 }) throws {
     guard depth < 128 else { throw PDFError.unreadable }
     for index in 0..<root.numberOfChildren {
         guard let item = root.child(at: index) else { throw PDFError.unreadable }
         let bookmark = PDFOutline()
         bookmark.label = item.label
-        if let destination = item.destination, let page = destination.page {
-            bookmark.destination = PDFDestination(page: page, at: destination.point)
+        if let destination = item.destination, let source = destination.page, let page = mapPage(source) {
+            let updated = PDFDestination(page: page, at: destination.point)
+            updated.zoom = destination.zoom
+            bookmark.destination = updated
         }
-        parent.insertChild(bookmark, at: parent.numberOfChildren)
-        try copyBookmarks(item, to: bookmark, depth: depth + 1)
+        try copyBookmarks(item, to: bookmark, depth: depth + 1, mapPage: mapPage)
+        if bookmark.destination != nil || bookmark.numberOfChildren > 0 || item.destination == nil {
+            parent.insertChild(bookmark, at: parent.numberOfChildren)
+        }
     }
 }
 

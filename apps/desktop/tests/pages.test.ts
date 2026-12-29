@@ -54,3 +54,38 @@ test('a stale page edit cannot replace the current file list', async (t) => {
     assert.equal($$main.$appState.getState().currentScreen, $$main.Screens.Configuration);
     assert.equal($$main.$appState.getState().files.length, 2);
 });
+
+test('PDF edits and undo survive Back and cancellation but reset for a new file', async (t) => {
+    const { $$main } = await import('../src/renderer/routes/main/model');
+    const { $$configuration: config } = await import('../src/renderer/routes/main/configuration/model');
+    t.after(() => $$main.resetWizard());
+    const file = { id: 'a', name: 'a.pdf', path: '/a.pdf', format: 'pdf', size: 10, state: 'idle' } as const;
+    $$main.addFiles([file]);
+    $$main.navigateTo($$main.Screens.Configuration);
+    config.initialize();
+    config.editingChanged(file.id);
+    config.pagesLoaded({ fileId: file.id, count: 3 });
+    config.pageAction({ type: 'select', index: 1, range: false });
+    config.pageAction({ type: 'rotate' });
+    config.pageAction({ type: 'split', index: 2 });
+    const before = config.$pageSession.getState();
+    for (const cancel of [true, false]) {
+        $$main.navigateTo($$main.Screens.Processing);
+        if (cancel) $$main.cancelAllConversions();
+        else {
+            $$main.navigateTo($$main.Screens.Complete);
+            $$main.navigateTo($$main.Screens.Configuration);
+        }
+        config.initialize();
+        config.pagesLoaded({ fileId: file.id, count: 3 });
+        assert.equal(config.$editingId.getState(), file.id);
+        assert.deepEqual(config.$pageSession.getState(), before);
+    }
+    config.pageAction({ type: 'undo' });
+    assert.equal(config.$pageSession.getState()?.draft.pages[2].splitBefore, false);
+    assert.equal(config.$pageSession.getState()?.draft.pages[1].rotation, 90);
+    $$main.resetWizard();
+    $$main.addFiles([{ ...file, id: 'b' }]);
+    assert.equal(config.$pageSession.getState(), null);
+    assert.equal(config.$editingId.getState(), null);
+});
