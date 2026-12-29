@@ -19,6 +19,7 @@ export const fileAPI = {
     pathForFile: (file: File) => webUtils.getPathForFile(file),
     destination: (kind?: IPCRequest<'file:destination'>): Promise<IPCResponse<'file:destination'>> => ipcRenderer.invoke(IPCChannels.files.destination, kind),
     reveal: (paths: string[]): Promise<void> => ipcRenderer.invoke(IPCChannels.files.reveal, paths),
+    reuseOutputs: (files: IPCRequest<'file:reuse-outputs'>): Promise<IPCResponse<'file:reuse-outputs'>> => ipcRenderer.invoke(IPCChannels.files.reuseOutputs, files),
     saveAllToFolder: (request: IPCRequest<'file:save-all-to-folder'>): Promise<IPCResponse<'file:save-all-to-folder'>> =>
         ipcRenderer.invoke(IPCChannels.files.saveAllToFolder, request),
     copyToClipboard: (files: IPCRequest<'file:copy-to-clipboard'>['files']): Promise<IPCResponse<'file:copy-to-clipboard'>> =>

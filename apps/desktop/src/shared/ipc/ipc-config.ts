@@ -112,6 +112,10 @@ export type IPCChannelMap = {
         request: CancelAllConversionsRequest;
         response: CancelAllConversionsResult;
     };
+    'file:reuse-outputs': {
+        request: OutputFile[];
+        response: SelectedFile[];
+    };
     'file:save-all-to-folder': {
         request: SaveAllToFolderRequest;
         response: SaveAllToFolderResult;
@@ -190,6 +194,7 @@ export const IPCChannels = {
         reveal: 'file:reveal',
         selectFiles: 'file:select-files',
         saveDroppedFile: 'file:save-dropped-file',
+        reuseOutputs: 'file:reuse-outputs',
         saveAllToFolder: 'file:save-all-to-folder',
         copyToClipboard: 'file:copy-to-clipboard',
     },
