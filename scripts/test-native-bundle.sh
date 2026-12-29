@@ -27,6 +27,7 @@ case "$1" in
     [[ "$2" == "repos/kavostudio/moonvert/actions/artifacts?name=native-$(head -1 original/native.sha256)" ]] || exit 0
     echo "123 abc main" ;;
   run)
+    [[ "$3" == "${NATIVE_RUN_ID:-123}" ]]
     # gh run download receives its destination as the final argument.
     tar -czf "${!#}/moonvert-darwin-arm64-abc.tar.gz" -C "${BUNDLE:-original}" native.sha256 node ffmpeg pandoc office2pdf python ;;
   attestation)
@@ -43,6 +44,16 @@ expect_failure() {
     exit 1
   fi
 }
+
+# Reusable publishing must fetch its own run and still require an attestation.
+export NATIVE_RUN_ID=456 GITHUB_SHA=abc GITHUB_REF=refs/heads/main
+GITHUB_REF=refs/heads/feature expect_failure
+REJECT=1 expect_failure
+bash scripts/native-bundle.sh
+diff -r original dist
+REJECT=1 expect_failure # Publishing must verify even with a warm cache
+rm -rf dist
+unset NATIVE_RUN_ID
 
 # A rejected download must leave both a clean and an existing checkout untouched.
 REJECT=1 expect_failure
