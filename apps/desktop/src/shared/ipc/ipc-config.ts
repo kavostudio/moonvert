@@ -83,7 +83,7 @@ export type IPCChannelMap = {
     'engines:manage': { request: EngineAction; response: { engines: EngineInfo[] | null } | { error: string } };
     'file:preview-page': {
         request: { path: string; index: number };
-        response: { pages: number; jpeg: string } | null;
+        response: { pages: number; jpeg: string; pixels?: { width: number; height: number } } | null;
     };
     'file:destination': { request: OutputDestination['kind'] | undefined; response: OutputDestination };
     'file:reveal': { request: string[]; response: void };

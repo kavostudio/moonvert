@@ -1,3 +1,4 @@
+import { cropSize } from '../../settings/image';
 import { createRequire } from 'node:module';
 import { parentPort } from 'node:worker_threads';
 import { ImageMagick, MagickGeometry, initializeImageMagick, MagickFormat, Interlace, type IMagickImage } from '@imagemagick/magick-wasm';
@@ -77,10 +78,9 @@ async function convertImage(request: MagickWorkerConversionRequest): Promise<Mag
                 if (edit.turns) image.rotate(edit.turns * 90);
                 if (edit.mirrored) image.flop();
                 const { width, height } = image;
-                const x = Math.min(width - 1, Math.round((width * edit.left) / 100));
-                const y = Math.min(height - 1, Math.round((height * edit.top) / 100));
-                const w = Math.max(1, width - x - Math.round((width * edit.right) / 100));
-                const h = Math.max(1, height - y - Math.round((height * edit.bottom) / 100));
+                const { width: w, height: h } = cropSize(edit, image);
+                const x = Math.min(width - w, Math.round((width * edit.left) / 100));
+                const y = Math.min(height - h, Math.round((height * edit.top) / 100));
                 if (w !== width || h !== height) {
                     image.resetPage();
                     image.crop(new MagickGeometry(x, y, w, h));

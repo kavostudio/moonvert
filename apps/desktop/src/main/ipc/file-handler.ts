@@ -26,7 +26,7 @@ const previewRequest = z.strictObject({
     path: z.string().refine((path) => isAbsolute(path) && canCombinePdf(extname(path).slice(1).toLowerCase())),
     index: z.int().nonnegative(),
 });
-const previewResult = z.object({ pages: z.int().positive(), jpeg: z.base64() });
+const previewResult = z.object({ pages: z.int().positive(), jpeg: z.base64(), pixels: z.object({ width: z.int().positive(), height: z.int().positive() }).optional() });
 
 export function registerFileHandlers(): void {
     const staging = join(app.getPath('temp'), config.tempFolders.fileDropsTempFolder);

@@ -178,8 +178,8 @@ function getPdfOptions(file: FileWithMetadata, maxBytes: number | undefined) {
 
 function imageSettings(file: FileWithMetadata, maxBytes?: number): ImageConversionOptions | undefined {
     if (file.imageEdit) {
-        const { scale, ...edit } = file.imageEdit;
-        return { edit, resize: { mode: 'percentage', value: scale } };
+        const { resize, ratio: _ratio, ...edit } = file.imageEdit;
+        return { edit, resize };
     }
     return maxBytes ? { encoding: { mode: 'targetSize', maxBytes } } : ($imageOptions.getState() ?? undefined);
 }

@@ -1,4 +1,4 @@
-import { ImageEditor, ImageTools, useImageEditor } from './image-editor';
+import { ImageEditor, useImageEditor } from './image-editor';
 import { PageTools, PdfEditor, usePdfEditor } from './pdf-editor';
 import { PdfWorkspace } from './pdf-workspace';
 import { CompressionControl } from './compression-control';
@@ -122,6 +122,7 @@ export function ConfigurationScreen() {
         return null;
     }
 
+    if (editingImage && image) return <ImageEditor key={image.id} editor={imageEditor} name={image.name} onSave={handleProceed} />;
     const selectedFormat = selectedTargetFormats[currentGroup];
     const isPdf = currentGroup === 'pdf';
     const exporting = isPdf && !limit;
@@ -132,7 +133,7 @@ export function ConfigurationScreen() {
     const modes = [
         {
             label: isPdf ? 'Convert' : (actions?.individualLabel ?? 'Convert'),
-            active: !editingImage && !editing && !combining && !limit,
+            active: !editing && !combining && !limit,
             select: () => {
                 $$configuration.editingChanged(null);
                 $$configuration.actionChanged('individual');
@@ -143,7 +144,7 @@ export function ConfigurationScreen() {
     if (canCompress)
         modes.push({
             label: 'Compress',
-            active: !editingImage && !editing && !combining && !!limit,
+            active: !editing && !combining && !!limit,
             select: () => {
                 $$configuration.editingChanged(null);
                 $$configuration.actionChanged('individual');
@@ -172,7 +173,6 @@ export function ConfigurationScreen() {
     const activeMode = modes.findIndex((mode) => mode.active);
 
     function getSubmitLabel() {
-        if (editingImage) return 'Save Image';
         if (editing) return editor.label;
         if (actions?.combining) return actions.pdfOnly ? 'Merge PDFs' : 'Create PDF';
         if (isSingleStep && limit) return 'Compress';
@@ -228,8 +228,6 @@ export function ConfigurationScreen() {
 
                         {isOnSummary ? (
                             <SummaryScreenContent />
-                        ) : editingImage ? (
-                            <ImageTools editor={imageEditor} />
                         ) : editing ? (
                             <PageTools editor={editor} />
                         ) : combining ? (
@@ -296,9 +294,7 @@ export function ConfigurationScreen() {
                     )}
                 </div>
 
-                {editingImage && image ? (
-                    <ImageEditor key={image.id} editor={imageEditor} name={image.name} />
-                ) : editing && pdf ? (
+                {editing && pdf ? (
                     <PdfEditor key={pdf.id} editor={editor} name={pdf.name} />
                 ) : actions?.combining ? (
                     <PdfWorkspace files={actions.files} />

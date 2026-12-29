@@ -8,7 +8,7 @@ export const imageResize = z.discriminatedUnion('mode', [
     z.strictObject({ mode: z.literal('fit'), width: pixels, height: pixels }),
 ]);
 
-const inset = z.int().min(0).max(99);
+const inset = z.number().min(0).lt(100);
 export const imageEdit = z
     .strictObject({
         turns: z.int().min(0).max(3),
@@ -20,6 +20,14 @@ export const imageEdit = z
     })
     .refine(({ left, right, top, bottom }) => left + right < 100 && top + bottom < 100, 'Crop must leave a visible area.');
 export type ImageEdit = z.infer<typeof imageEdit>;
+
+// Round the extent once so moving a crop by a fraction of a pixel cannot resize it.
+export function cropSize(edit: ImageEdit, size: { width: number; height: number }) {
+    return {
+        width: Math.max(1, Math.round((size.width * (100 - (edit.left + edit.right))) / 100)),
+        height: Math.max(1, Math.round((size.height * (100 - (edit.top + edit.bottom))) / 100)),
+    };
+}
 
 const quality = z.number().int().min(1).max(100);
 export const imageOptions = z
