@@ -1,5 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { OctagonX, X } from 'lucide-react';
+import { formatBytes } from 'renderer/routes/main/file-utils';
 import { cn } from 'renderer/lib/utils';
 import { FileGroup, getGroupDisplayName } from 'renderer/routes/main/configuration/helpers';
 import type { FileWithMetadata } from 'renderer/routes/main/model';
@@ -67,7 +68,7 @@ export function FileListTable({ files, targetFormat, onRemoveFile, group }: File
                                         <p className="text-popover flex-1 overflow-hidden text-base overflow-ellipsis whitespace-nowrap">{file.name}</p>
                                     </div>
                                     <p className="text-muted w-20 shrink-0 overflow-hidden text-sm overflow-ellipsis whitespace-nowrap uppercase">{file.format}</p>
-                                    <p className="text-muted w-20 shrink-0 overflow-hidden text-base overflow-ellipsis whitespace-nowrap">{formatFileSize(file.size)}</p>
+                                    <p className="text-muted w-20 shrink-0 overflow-hidden text-base overflow-ellipsis whitespace-nowrap">{formatBytes(file.size)}</p>
 
                                     <button
                                         className={cn(
@@ -88,12 +89,4 @@ export function FileListTable({ files, targetFormat, onRemoveFile, group }: File
             </div>
         </div>
     );
-}
-
-function formatFileSize(bytes: number): string {
-    if (bytes === 0) return '0 B';
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return `${(bytes / k ** i).toFixed(1)} ${sizes[i]}`;
 }

@@ -27,6 +27,7 @@
         "make:release": "tsx ./src/lib/electron-app/release/modules/release.ts",
         "release:app": "electron-builder --publish always",
         "clean:dev": "rimraf ./node_modules/.dev",
+        "test": "tsx --test tests/*.test.ts",
         "typecheck": "tsc --noEmit",
         "prestart": "pnpm prebuild",
         "prerelease:app": "pnpm prebuild"

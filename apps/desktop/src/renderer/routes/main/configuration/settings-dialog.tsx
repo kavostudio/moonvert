@@ -18,12 +18,11 @@ export function SettingsSelect(props: ComponentProps<'select'>) {
 type SettingsDialogProps = {
     format: string;
     group: 'images' | 'videos' | 'audio' | 'pdf';
-    triggerText?: string;
     configured: boolean;
     children: (close: () => void) => ReactNode;
 };
 
-export function SettingsDialog({ format, group, configured, triggerText, children }: SettingsDialogProps) {
+export function SettingsDialog({ format, group, configured, children }: SettingsDialogProps) {
     const label = { images: 'Image settings', videos: 'Video settings', audio: 'Audio settings', pdf: 'PDF settings' }[group];
     const [open, setOpen] = useState(false);
     return (
@@ -37,7 +36,6 @@ export function SettingsDialog({ format, group, configured, triggerText, childre
                     aria-label={label}
                     title={label}
                 >
-                    {triggerText}
                     <SlidersHorizontal className="size-4" />
                     {configured && <span className="bg-primary absolute top-1 right-1 size-1.5 rounded-full" />}
                 </Button>
@@ -79,7 +77,7 @@ export function SettingsChoice<T extends number | string>({ label, fallback, cho
     );
 }
 
-export function TargetSizeInput({ unit, maxBytes, onChange }: { unit: 'video' | 'audio file' | 'PDF'; maxBytes: number; onChange: (size: number) => void }) {
+export function TargetSizeInput({ unit, maxBytes, onChange }: { unit: 'video' | 'audio file'; maxBytes: number; onChange: (size: number) => void }) {
     const id = useId();
     return (
         <label htmlFor={id} className="flex items-center gap-2">

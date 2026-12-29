@@ -1,4 +1,4 @@
-import { pdfExportFormat, type PdfExportFormat, type PdfExportOptions, type PdfOptions } from '@moonvert/engine/pdf-settings';
+import { pdfExportFormat, type PdfExportFormat, type PdfExportOptions } from '@moonvert/engine/pdf-settings';
 import type { AudioOptions } from '@moonvert/engine/audio-settings';
 import type { VideoOptions } from '@moonvert/engine/video-settings';
 import { createEffect, createEvent, createStore, sample } from 'effector';
@@ -32,6 +32,7 @@ import type {
     VideoFileFormat,
 } from '@moonvert/engine/types';
 import { toast } from 'sonner';
+import { limitBytes, type Compression } from './configuration/compression';
 import { canConvertFileToFormat } from './configuration/helpers';
 import { toFileWithMetadata } from './file-utils';
 import { getScreenDimensions, Screens, type ScreenType } from './utils';
@@ -66,6 +67,7 @@ export type FileWithMetadata = {
     name: string;
     size: number;
     path?: string;
+    compression?: Compression;
     isBundle?: boolean; // True for shapefiles
     bundleFiles?: string[]; // List of component extensions
 
@@ -120,7 +122,7 @@ const reorderPdfFiles = createEvent<PdfInput[]>();
 const removeFile = createEvent<string>(); // fileId
 const clearFiles = createEvent();
 
-const updateFileTargetFormat = createEvent<{ fileId: string; targetFormat: FileFormat } | { fileId: string; targetFormat: FileFormat }[]>();
+const updateFileTargetFormat = createEvent<{ fileId: string; targetFormat: FileFormat | null; compression?: Compression }[]>();
 
 const imageOptionsChanged = createEvent<ImageConversionOptions | null>();
 const $imageOptions = createStore<ImageConversionOptions | null>(null)
@@ -135,11 +137,6 @@ const $videoOptions = createStore<VideoOptions | null>(null)
 const pdfExportOptionsChanged = createEvent<PdfExportOptions | null>();
 const $pdfExportOptions = createStore<PdfExportOptions | null>(null)
     .on(pdfExportOptionsChanged, (_, options) => options)
-    .reset(resetWizard, clearFiles);
-
-const pdfOptionsChanged = createEvent<PdfOptions | null>();
-const $pdfOptions = createStore<PdfOptions | null>(null)
-    .on(pdfOptionsChanged, (_, options) => options)
     .reset(resetWizard, clearFiles);
 
 const audioOptionsChanged = createEvent<AudioOptions | null>();
@@ -192,6 +189,10 @@ const convertFx = createEffect(async () => {
                 return null;
             }
 
+            const { compression } = file;
+            const maxBytes = compression && 'amount' in compression ? limitBytes(compression) : undefined;
+            if (maxBytes === null) throw new Error('Invalid compression size.');
+
             const baseRequest = {
                 fileId: file.id,
                 sourcePath: file.path,
@@ -207,16 +208,36 @@ const convertFx = createEffect(async () => {
                 };
             }
             if (file.format === 'pdf' && file.targetFormat === 'pdf') {
-                return { ...baseRequest, sourceFormat: file.format, targetFormat: file.targetFormat, pdfOptions: $pdfOptions.getState() ?? undefined };
+                return {
+                    ...baseRequest,
+                    sourceFormat: file.format,
+                    targetFormat: file.targetFormat,
+                    pdfOptions: compression && 'quality' in compression ? compression : maxBytes ? { maxBytes } : undefined,
+                };
             }
             if (isConvertableImageFormat(file.format) && isImageTargetFormat(file.targetFormat)) {
-                return { ...baseRequest, sourceFormat: file.format, targetFormat: file.targetFormat, imageOptions: $imageOptions.getState() ?? undefined };
+                return {
+                    ...baseRequest,
+                    sourceFormat: file.format,
+                    targetFormat: file.targetFormat,
+                    imageOptions: maxBytes ? { encoding: { mode: 'targetSize', maxBytes } } : ($imageOptions.getState() ?? undefined),
+                };
             }
             if (isConvertableVideoFormat(file.format) && isVideoTargetFormat(file.targetFormat)) {
-                return { ...baseRequest, sourceFormat: file.format, targetFormat: file.targetFormat, videoOptions: $videoOptions.getState() ?? undefined };
+                return {
+                    ...baseRequest,
+                    sourceFormat: file.format,
+                    targetFormat: file.targetFormat,
+                    videoOptions: maxBytes ? { maxBytes } : ($videoOptions.getState() ?? undefined),
+                };
             }
             if (isConvertableAudioFormat(file.format) && isAudioTargetFormat(file.targetFormat)) {
-                return { ...baseRequest, sourceFormat: file.format, targetFormat: file.targetFormat, audioOptions: $audioOptions.getState() ?? undefined };
+                return {
+                    ...baseRequest,
+                    sourceFormat: file.format,
+                    targetFormat: file.targetFormat,
+                    audioOptions: maxBytes ? { maxBytes } : ($audioOptions.getState() ?? undefined),
+                };
             }
             if (
                 (isConvertableGeoFormat(file.format) && isGeoTargetFormat(file.targetFormat)) ||
@@ -311,14 +332,15 @@ sample({
     clock: updateFileTargetFormat,
     source: $appState,
     fn: (state, updates): AppState => {
-        const updateArray = Array.isArray(updates) ? updates : [updates];
-        const updateMap = new Map(updateArray.map((u) => [u.fileId, u.targetFormat]));
+        const updateMap = new Map(updates.map((update) => [update.fileId, update]));
 
         return {
             ...state,
             files: state.files.map((file): FileWithMetadata => {
-                const targetFormat = updateMap.get(file.id);
-                if (!targetFormat) return file;
+                const update = updateMap.get(file.id);
+                if (!update) return file;
+                const { targetFormat, compression } = update;
+                if (!targetFormat) return { ...file, state: 'idle', compression: undefined };
 
                 if (
                     (file.format === 'pdf' && pdfExportFormat.safeParse(targetFormat).success) ||
@@ -333,7 +355,8 @@ sample({
                     return {
                         ...file,
                         format: file.format,
-                        targetFormat: targetFormat,
+                        targetFormat,
+                        compression,
                         state: 'ready',
                         convertible: canConvertFileToFormat(file, targetFormat),
                     } as FileWithMetadata;
@@ -517,7 +540,8 @@ sample({
     fn: (state) => {
         const failed = state.files.filter((f) => f.state === 'failed').length;
 
-        const title = failed > 0 ? 'Conversion Finished' : 'Conversion Complete';
+        const operation = state.files.every((file) => file.compression) ? 'Compression' : 'Conversion';
+        const title = failed > 0 ? `${operation} Finished` : `${operation} Complete`;
 
         if (failed > 0) {
             toast.error(title, {});
@@ -531,8 +555,6 @@ export const $$main = {
     $appState,
     $pdfExportOptions,
     pdfExportOptionsChanged,
-    $pdfOptions,
-    pdfOptionsChanged,
     $audioOptions,
     audioOptionsChanged,
     $videoOptions,

@@ -67,3 +67,11 @@ export function toFileWithMetadata(file: FileInput): FileWithMetadata | null {
         format: fileFormat,
     } as FileWithMetadata;
 }
+
+export function formatBytes(bytes: number): string {
+    const base = 1000;
+    if (bytes === 0) return '0 Bytes';
+    const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(base));
+    return `${parseFloat((bytes / base ** i).toFixed(2))} ${sizes[i]}`;
+}
