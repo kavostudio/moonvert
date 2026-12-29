@@ -512,3 +512,44 @@ test('PDF export renders each page and extracts selectable text without OCR', as
     assert.deepEqual(execFileSync('unzip', ['-Z1', range.tempPath], { encoding: 'utf8' }).trim().split('\n').sort(), ['Page-0001.png', 'Page-0002.png']);
     assert.equal((await readdir(join(cwd, 'out'))).length, 8);
 });
+
+test('PDF page edits preserve text and order, split files and reject partial output', async (t) => {
+    const cwd = await mkdtemp(join(tmpdir(), 'moonvert pages '));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const root = resolve('../../dist/standalone');
+    const sourcePath = 'two pages.pdf';
+    await writeFile(join(cwd, 'one.pdf'), samplePdf('', 'First'));
+    await writeFile(join(cwd, 'two.pdf'), samplePdf('', 'Second'));
+    execFileSync(join(root, 'moonvert-native/darwin-arm64/moonvert-native'), ['pdf', 'merge', sourcePath, 'one.pdf', 'two.pdf'], { cwd });
+    const original = await readFile(join(cwd, sourcePath));
+    const first = { index: 0, rotation: 0, splitBefore: false };
+    const second = { index: 1, rotation: 90, splitBefore: false };
+    const conversions = [
+        [second, first],
+        [first, { ...second, splitBefore: true }],
+        [first, { ...second, index: 2, splitBefore: true }],
+    ].map((pages, i) => ({ fileId: String(i), sourcePath, sourceFormat: 'pdf', targetFormat: 'pdf', pdfOptions: { pages } }));
+    const child = spawnSync(join(root, 'moonvert'), ['convert'], { cwd, encoding: 'utf8', input: JSON.stringify({ outputDirectory: 'out', conversions }) });
+    assert.equal(child.status, 1, child.stderr);
+    const success = z.object({ success: z.literal(true), tempPath: z.string() });
+    const {
+        results: [edited, split],
+    } = z
+        .object({ results: z.tuple([success, success, z.object({ success: z.literal(false), error: z.string().regex(/outside/) })]) })
+        .parse(JSON.parse(child.stdout.trim().split('\n').at(-1) ?? ''));
+    execFileSync('/usr/bin/unzip', ['-q', split.tempPath], { cwd });
+    const inspect = `import PDFKit
+for path in CommandLine.arguments.dropFirst() {
+let pdf=PDFDocument(url:URL(fileURLWithPath:path))!
+for i in 0..<pdf.pageCount {
+let page=pdf.page(at:i)!
+print(page.string!.trimmingCharacters(in:.whitespacesAndNewlines),page.rotation)
+}
+}`;
+    assert.equal(
+        execFileSync('swift', ['-', edited.tempPath, 'Part-0001.pdf', 'Part-0002.pdf'], { cwd, input: inspect, encoding: 'utf8' }).trim(),
+        'Second 90\nFirst 0\nFirst 0\nSecond 90',
+    );
+    assert.deepEqual(await readFile(join(cwd, sourcePath)), original);
+    assert.equal((await readdir(join(cwd, 'out'))).length, 2);
+});

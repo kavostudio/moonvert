@@ -1,3 +1,4 @@
+import { PageTools, PdfEditor, usePdfEditor } from './pdf-editor';
 import { PdfWorkspace } from './pdf-workspace';
 import { CompressionControl } from './compression-control';
 import { defaultLimit, supportsCompression } from './compression';
@@ -10,7 +11,7 @@ import { supportsVideoSettings } from '@moonvert/engine/video-settings';
 import { VideoSettingsDialog } from './video-settings';
 import { ImageSettingsDialog } from './image-settings';
 import { Plus } from 'lucide-react';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { DecorativeBackground } from 'renderer/components/decorative-background';
 import { FileListTable } from 'renderer/components/file-list-table';
 import { GroupIcon } from 'renderer/components/group-icon';
@@ -54,6 +55,12 @@ export function ConfigurationScreen() {
     const limit = compression[currentGroup];
     const compact = !!actions || canCompress;
 
+    const pdf = isSingleStep && currentGroup === 'pdf' && currentGroupFiles.length === 1 ? currentGroupFiles[0] : undefined;
+    const [editingId, setEditingId] = useState<string>();
+    const editing = !!pdf?.path && pdf.id === editingId;
+    const editor = usePdfEditor(editing ? pdf?.path : undefined);
+    const plan = editing ? editor.output : null;
+    const disabled = editing ? !plan : !combining && !canProceed;
     const checkLicense = useCallback(() => {
         if (!licenseState) return false;
         if (licenseState.status === 'trial' && (licenseState.conversionsRemaining ?? 0) <= 0) {
@@ -65,11 +72,13 @@ export function ConfigurationScreen() {
 
     const handleProceed = useCallback(() => {
         if (document.querySelector('[role="dialog"]')) return;
-        if (!combining && !canProceed && !isOnSummary) return;
+        if (disabled && !isOnSummary) return;
 
         if (!checkLicense()) return;
 
-        if (actions?.combining) {
+        if (plan && pdf) {
+            $$main.editPdf({ fileId: pdf.id, pages: plan });
+        } else if (actions?.combining) {
             $$main.mergePdf({ files: actions.files, fileId: crypto.randomUUID() });
         } else if (isOnSummary || (currentStepIndex === 0 && isSingleStep)) {
             $$main.startConversion();
@@ -77,7 +86,7 @@ export function ConfigurationScreen() {
         } else {
             $$configuration.nextStep();
         }
-    }, [actions, combining, canProceed, isOnSummary, currentStepIndex, isSingleStep, checkLicense]);
+    }, [actions, pdf, plan, disabled, isOnSummary, currentStepIndex, isSingleStep, checkLicense]);
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -116,8 +125,9 @@ export function ConfigurationScreen() {
     const modes = [
         {
             label: isPdf ? 'Convert' : (actions?.individualLabel ?? 'Convert'),
-            active: !combining && !limit,
+            active: !editing && !combining && !limit,
             select: () => {
+                setEditingId(undefined);
                 $$configuration.actionChanged('individual');
                 if (limit) $$configuration.compressionChanged({ group: currentGroup, compression: null });
             },
@@ -126,16 +136,19 @@ export function ConfigurationScreen() {
     if (canCompress)
         modes.push({
             label: 'Compress',
-            active: !combining && !!limit,
+            active: !editing && !combining && !!limit,
             select: () => {
+                setEditingId(undefined);
                 $$configuration.actionChanged('individual');
                 if (!limit) $$configuration.compressionChanged({ group: currentGroup, compression: defaultLimit(currentGroup) });
             },
         });
     if (actions) modes.push({ label: actions.combineLabel, active: actions.combining, select: () => $$configuration.actionChanged('combine') });
+    if (pdf?.path) modes.push({ label: 'Edit', active: editing, select: () => setEditingId(pdf.id) });
     const activeMode = modes.findIndex((mode) => mode.active);
 
     function getSubmitLabel() {
+        if (editing) return editor.label;
         if (actions?.combining) return actions.pdfOnly ? 'Merge PDFs' : 'Create PDF';
         if (isSingleStep && limit) return 'Compress';
         return isSingleStep ? 'Convert' : 'Continue';
@@ -190,6 +203,8 @@ export function ConfigurationScreen() {
 
                         {isOnSummary ? (
                             <SummaryScreenContent />
+                        ) : editing ? (
+                            <PageTools editor={editor} />
                         ) : combining ? (
                             <p className="mt-[24px] text-[12px] leading-4 text-white/[0.72]">
                                 {actions.files.length === 1 ? 'One image, one PDF page' : `${actions.files.length} files into one PDF`}
@@ -254,7 +269,9 @@ export function ConfigurationScreen() {
                     )}
                 </div>
 
-                {actions?.combining ? (
+                {editing && pdf ? (
+                    <PdfEditor key={pdf.id} editor={editor} name={pdf.name} />
+                ) : actions?.combining ? (
                     <PdfWorkspace files={actions.files} />
                 ) : (
                     !isOnSummary && (
@@ -279,7 +296,7 @@ export function ConfigurationScreen() {
                     <Button
                         tabIndex={0}
                         className="h-8 min-w-32 px-4 font-medium transition-transform duration-150 ease-out focus-visible:ring-2 motion-safe:active:scale-[.97]"
-                        disabled={!combining && !canProceed}
+                        disabled={disabled}
                         onClick={handleProceed}
                         variant="default"
                     >

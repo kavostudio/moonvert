@@ -50,5 +50,21 @@ export const pdfCapabilities = {
     targetSize: true,
 } as const;
 
-export const pdfOptions = z.union([z.strictObject({ quality: z.enum(pdfCapabilities.quality) }), z.strictObject({ maxBytes: z.number().int().positive() })]);
+export const pdfPageEdits = z
+    .array(
+        z.strictObject({
+            index: z.int().nonnegative(),
+            rotation: z.literal([0, 90, 180, 270]),
+            splitBefore: z.boolean(),
+        }),
+    )
+    .min(1)
+    .refine((pages) => !pages[0]?.splitBefore && new Set(pages.map((page) => page.index)).size === pages.length);
+export type PdfPageEdits = z.infer<typeof pdfPageEdits>;
+
+export const pdfOptions = z.union([
+    z.strictObject({ pages: pdfPageEdits }),
+    z.strictObject({ quality: z.enum(pdfCapabilities.quality) }),
+    z.strictObject({ maxBytes: z.number().int().positive() }),
+]);
 export type PdfOptions = z.infer<typeof pdfOptions>;

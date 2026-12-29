@@ -1,10 +1,10 @@
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { execFile, spawn } from 'node:child_process';
-import { mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import type { ConversionRequest, DocumentConversionRequest } from '../../conversion.types';
 import { $$magickBridge } from '../bridges/worker-based/magick-bridge';
-import { pdfExportOptions, pdfExportFormat, pdfMergeRequest, pdfOptions, type PdfMergeRequest } from '../../settings/pdf';
+import { pdfExportOptions, pdfExportFormat, pdfMergeRequest, pdfOptions, type PdfExportFormat, type PdfMergeRequest } from '../../settings/pdf';
 import { type ConverterFunction, createProgressReporter, generateSuggestedFileName, prepareOutputPath } from '../base/base-converter';
 
 // Exit codes are shared with swift/pdf/document.swift. Never surface native diagnostics to the user.
@@ -51,6 +51,7 @@ function pdfJob(request: DocumentConversionRequest | PdfMergeRequest) {
     const settings = pdfOptions.optional().safeParse(request.pdfOptions);
     if (!settings.success) return null;
     const options = settings.data ?? { quality: 'balanced' };
+    if ('pages' in options) return { pages: options.pages, sourcePath: request.sourcePath };
     return {
         name: generateSuggestedFileName(request.sourcePath, 'pdf'),
         message: 'Compressing PDF…',
@@ -65,6 +66,25 @@ export const convertPdf: ConverterFunction<DocumentConversionRequest | PdfMergeR
     const job = pdfJob(request);
     if (!job) return { fileId, success: false, error: 'Invalid PDF settings or input files.' };
     const progress = createProgressReporter(onProgress, fileId);
+    if ('pages' in job && job.pages) {
+        const { pages, sourcePath } = job;
+        progress.processing(5, 'Editing PDF…');
+        const output = await prepareOutputPath(sourcePath, 'pdf', runtime.outputDirectory);
+        const directory = await mkdtemp(join(dirname(output), 'pdf-'));
+        try {
+            const plan = join(directory, 'pages.json');
+            await writeFile(plan, JSON.stringify(pages), { flag: 'wx' });
+            await runNative(runtime.nativeHelperPath, ['pdf', 'pages', directory, sourcePath], signal);
+            await rm(plan);
+            const files = await readdir(directory);
+            if (files.length !== 1 + pages.filter((page) => page.splitBefore).length || !files.every((name) => /^Part-\d+\.pdf$/.test(name)))
+                throw new Error('Invalid PDF output.');
+            const name = generateSuggestedFileName(sourcePath, 'pdf').replace(/\.pdf$/, files.length > 1 ? ' - Split.pdf' : ' - Edited.pdf');
+            return await finishExport({ directory, output, files, sourcePath: name, format: 'pdf', fileId, progress, signal });
+        } finally {
+            await rm(directory, { recursive: true, force: true });
+        }
+    }
     progress.processing(5, job.message);
     const tempPath = await prepareOutputPath(job.name, 'pdf', runtime.outputDirectory);
     try {
@@ -92,7 +112,6 @@ export const exportPdf: ConverterFunction<ConversionRequest> = async (request, o
     progress.processing(5, format === 'txt' ? 'Extracting text…' : 'Rendering pages…');
     const output = await prepareOutputPath(request.sourcePath, format, runtime.outputDirectory);
     const directory = await mkdtemp(join(dirname(output), 'pdf-'));
-    let tempPath = output;
     try {
         await runNative(
             runtime.nativeHelperPath,
@@ -125,10 +144,38 @@ export const exportPdf: ConverterFunction<ConversionRequest> = async (request, o
                 files[index] = target;
             }
         }
+        return await finishExport({ directory, output, files, sourcePath: request.sourcePath, format, fileId, progress, signal });
+    } finally {
+        await rm(directory, { recursive: true, force: true });
+    }
+};
+
+async function finishExport({
+    directory,
+    output,
+    files,
+    sourcePath,
+    format,
+    fileId,
+    progress,
+    signal,
+}: {
+    directory: string;
+    output: string;
+    files: string[];
+    sourcePath: string;
+    format: PdfExportFormat | 'pdf';
+    fileId: string;
+    progress: ReturnType<typeof createProgressReporter>;
+    signal: AbortSignal;
+}) {
+    let tempPath = output;
+    try {
+        signal.throwIfAborted();
         const archive = files.length > 1;
         if (archive) {
             progress.processing(90, 'Packaging pages…');
-            tempPath = await prepareOutputPath(request.sourcePath, 'zip', runtime.outputDirectory);
+            tempPath = await prepareOutputPath(sourcePath, 'zip', dirname(output));
             try {
                 await promisify(execFile)('/usr/bin/zip', ['-q', '-0', '-r', tempPath, '.'], { cwd: directory, signal });
             } catch {
@@ -140,13 +187,11 @@ export const exportPdf: ConverterFunction<ConversionRequest> = async (request, o
         const { size } = await stat(tempPath);
         signal.throwIfAborted();
         if (!size) throw new Error('Empty PDF export.');
-        const result = { tempPath, fileSize: size, suggestedFileName: generateSuggestedFileName(request.sourcePath, archive ? 'zip' : format) };
+        const result = { tempPath, fileSize: size, suggestedFileName: generateSuggestedFileName(sourcePath, archive ? 'zip' : format) };
         progress.complete(result);
         return { fileId, success: true, ...result };
     } catch (error) {
         await rm(tempPath, { force: true });
         throw error;
-    } finally {
-        await rm(directory, { recursive: true, force: true });
     }
-};
+}
