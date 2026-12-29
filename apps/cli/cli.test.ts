@@ -129,8 +129,25 @@ test('image settings resize the same format, preserve the original and isolate u
     assert.ok((await readFile(webp.tempPath)).includes('VP8L'));
 });
 
+test('image edits rotate before cropping and proportional resize', async (t) => {
+    const outputDirectory = await mkdtemp(join(tmpdir(), 'moonvert edits '));
+    t.after(() => rm(outputDirectory, { recursive: true, force: true }));
+    const sourcePath = resolve('../../assets/icon.png');
+    const edit = { turns: 1, mirrored: true, left: 25, right: 25, top: 0, bottom: 25 };
+    const imageOptions = { edit, resize: { mode: 'percentage', value: 50 } };
+    const conversions = [{ sourcePath, sourceFormat: 'png', targetFormat: 'png', fileId: 'edit', imageOptions }];
+    const { status, events } = cli(JSON.stringify({ outputDirectory, conversions }));
+    assert.equal(status, 0);
+    const {
+        results: [file],
+    } = z.object({ results: z.tuple([z.object({ tempPath: z.string() })]) }).parse(events.at(-1));
+    const data = await readFile(file.tempPath);
+    assert.deepEqual([data.readUInt32BE(16), data.readUInt32BE(20)], [256, 384]);
+});
+
 test('rejects invalid image options before conversion', () => {
     for (const imageOptions of [
+        { edit: { turns: 0, mirrored: false, left: 55, right: 45, top: 0, bottom: 0 } },
         { encoding: { mode: 'targetSize', maxBytes: 0 } },
         { resize: { mode: 'percentage', value: 110 } },
         { encoding: { mode: 'quality', quality: 0 } },

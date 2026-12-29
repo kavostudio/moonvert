@@ -1,3 +1,4 @@
+import { ImageEditor, ImageTools, useImageEditor } from './image-editor';
 import { PageTools, PdfEditor, usePdfEditor } from './pdf-editor';
 import { PdfWorkspace } from './pdf-workspace';
 import { CompressionControl } from './compression-control';
@@ -56,11 +57,15 @@ export function ConfigurationScreen() {
     const compact = !!actions || canCompress;
 
     const pdf = isSingleStep && currentGroup === 'pdf' && currentGroupFiles.length === 1 ? currentGroupFiles[0] : undefined;
+    const image =
+        isSingleStep && currentGroup === 'images' && currentGroupFiles.length === 1 && supportsImageSettings(currentGroupFiles[0].format) ? currentGroupFiles[0] : undefined;
     const editingId = useUnit($$configuration.$editingId);
     const editing = !!pdf?.path && pdf.id === editingId;
+    const editingImage = !!image?.path && image.id === editingId;
+    const imageEditor = useImageEditor(editingImage ? image.path : undefined);
     const editor = usePdfEditor(editing ? pdf : undefined);
     const plan = editing ? editor.output : null;
-    const disabled = editing ? !plan : !combining && !canProceed;
+    const disabled = editingImage ? !imageEditor.canSave : editing ? !plan : !combining && !canProceed;
     const checkLicense = useCallback(() => {
         if (!licenseState) return false;
         if (licenseState.status === 'trial' && (licenseState.conversionsRemaining ?? 0) <= 0) {
@@ -76,7 +81,9 @@ export function ConfigurationScreen() {
 
         if (!checkLicense()) return;
 
-        if (plan && pdf) {
+        if (editingImage && image) {
+            $$main.editImage({ fileId: image.id, draft: imageEditor.draft });
+        } else if (plan && pdf) {
             $$main.editPdf({ fileId: pdf.id, pages: plan });
         } else if (actions?.combining) {
             $$main.mergePdf({ files: actions.files, fileId: crypto.randomUUID() });
@@ -86,7 +93,7 @@ export function ConfigurationScreen() {
         } else {
             $$configuration.nextStep();
         }
-    }, [actions, pdf, plan, disabled, isOnSummary, currentStepIndex, isSingleStep, checkLicense]);
+    }, [actions, editingImage, image, imageEditor.draft, pdf, plan, disabled, isOnSummary, currentStepIndex, isSingleStep, checkLicense]);
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -125,7 +132,7 @@ export function ConfigurationScreen() {
     const modes = [
         {
             label: isPdf ? 'Convert' : (actions?.individualLabel ?? 'Convert'),
-            active: !editing && !combining && !limit,
+            active: !editingImage && !editing && !combining && !limit,
             select: () => {
                 $$configuration.editingChanged(null);
                 $$configuration.actionChanged('individual');
@@ -136,18 +143,36 @@ export function ConfigurationScreen() {
     if (canCompress)
         modes.push({
             label: 'Compress',
-            active: !editing && !combining && !!limit,
+            active: !editingImage && !editing && !combining && !!limit,
             select: () => {
                 $$configuration.editingChanged(null);
                 $$configuration.actionChanged('individual');
                 if (!limit) $$configuration.compressionChanged({ group: currentGroup, compression: defaultLimit(currentGroup) });
             },
         });
-    if (actions) modes.push({ label: actions.combineLabel, active: actions.combining, select: () => $$configuration.actionChanged('combine') });
+    if (actions)
+        modes.push({
+            label: actions.combineLabel,
+            active: actions.combining,
+            select: () => {
+                $$configuration.editingChanged(null);
+                $$configuration.actionChanged('combine');
+            },
+        });
     if (pdf?.path) modes.push({ label: 'Edit', active: editing, select: () => $$configuration.editingChanged(pdf.id) });
+    if (image?.path)
+        modes.push({
+            label: 'Edit',
+            active: editingImage,
+            select: () => {
+                $$configuration.actionChanged('individual');
+                $$configuration.editingChanged(image.id);
+            },
+        });
     const activeMode = modes.findIndex((mode) => mode.active);
 
     function getSubmitLabel() {
+        if (editingImage) return 'Save Image';
         if (editing) return editor.label;
         if (actions?.combining) return actions.pdfOnly ? 'Merge PDFs' : 'Create PDF';
         if (isSingleStep && limit) return 'Compress';
@@ -203,6 +228,8 @@ export function ConfigurationScreen() {
 
                         {isOnSummary ? (
                             <SummaryScreenContent />
+                        ) : editingImage ? (
+                            <ImageTools editor={imageEditor} />
                         ) : editing ? (
                             <PageTools editor={editor} />
                         ) : combining ? (
@@ -269,7 +296,9 @@ export function ConfigurationScreen() {
                     )}
                 </div>
 
-                {editing && pdf ? (
+                {editingImage && image ? (
+                    <ImageEditor key={image.id} editor={imageEditor} name={image.name} />
+                ) : editing && pdf ? (
                     <PdfEditor key={pdf.id} editor={editor} name={pdf.name} />
                 ) : actions?.combining ? (
                     <PdfWorkspace files={actions.files} />

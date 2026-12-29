@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { parentPort } from 'node:worker_threads';
-import { ImageMagick, initializeImageMagick, MagickFormat, Interlace, type IMagickImage } from '@imagemagick/magick-wasm';
+import { ImageMagick, MagickGeometry, initializeImageMagick, MagickFormat, Interlace, type IMagickImage } from '@imagemagick/magick-wasm';
 import { readFileSync } from 'node:fs';
 import type { MagickWorkerConversionRequest, MagickWorkerConversionResponse } from './magick-worker.types';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -58,10 +58,11 @@ async function convertImage(request: MagickWorkerConversionRequest): Promise<Mag
         let outputBuffer: Uint8Array | undefined;
 
         ImageMagick.read(inputBuffer, (image) => {
-            const { encoding, resize, stripMetadata, progressive } = settings ?? {};
+            const { edit, encoding, resize, stripMetadata, progressive } = settings ?? {};
             const format = getFormatEnum(targetFormat);
             const canReuseOriginal =
                 encoding &&
+                !edit &&
                 !resize &&
                 !stripMetadata &&
                 image.format === format &&
@@ -71,7 +72,21 @@ async function convertImage(request: MagickWorkerConversionRequest): Promise<Mag
                 outputBuffer = inputBuffer;
                 return;
             }
-            if (resize || stripMetadata) image.autoOrient();
+            if (edit || resize || stripMetadata) image.autoOrient();
+            if (edit) {
+                if (edit.turns) image.rotate(edit.turns * 90);
+                if (edit.mirrored) image.flop();
+                const { width, height } = image;
+                const x = Math.min(width - 1, Math.round((width * edit.left) / 100));
+                const y = Math.min(height - 1, Math.round((height * edit.top) / 100));
+                const w = Math.max(1, width - x - Math.round((width * edit.right) / 100));
+                const h = Math.max(1, height - y - Math.round((height * edit.bottom) / 100));
+                if (w !== width || h !== height) {
+                    image.resetPage();
+                    image.crop(new MagickGeometry(x, y, w, h));
+                    image.resetPage();
+                }
+            }
             if (resize) {
                 const { width, height } = image;
                 const ratio =

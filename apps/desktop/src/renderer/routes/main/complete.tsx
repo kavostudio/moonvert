@@ -28,7 +28,7 @@ export function CompleteScreen() {
 
     const totalSizeBytes = completedFiles.reduce((sum, file) => sum + file.convertedSize, 0);
     const originalSize = completedFiles.reduce((sum, file) => sum + file.size, 0);
-    const edited = completedFiles.find((file) => file.pageEdits);
+    const edited = completedFiles.find((file) => file.pageEdits || file.imageEdit);
     const compareSizes =
         !edited &&
         originalSize > 0 &&

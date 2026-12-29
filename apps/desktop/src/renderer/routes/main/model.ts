@@ -1,3 +1,5 @@
+import { supportsImageSettings } from '@moonvert/engine/image-settings';
+import type { ImageDraft } from './configuration/image-edits';
 import { pdfExportFormat, type PdfExportFormat, type PdfExportOptions, type PdfPageEdits } from '@moonvert/engine/pdf-settings';
 import type { AudioOptions } from '@moonvert/engine/audio-settings';
 import type { VideoOptions } from '@moonvert/engine/video-settings';
@@ -70,6 +72,7 @@ export type FileWithMetadata = {
     path?: string;
 
     originalPath?: string;
+    imageEdit?: ImageDraft;
     isBundle?: boolean; // True for shapefiles
     bundleFiles?: string[]; // List of component extensions
 
@@ -147,6 +150,8 @@ const $audioOptions = createStore<AudioOptions | null>(null)
     .reset(resetWizard, clearFiles);
 
 const startConversion = createEvent();
+const editImage = createEvent<{ fileId: string; draft: ImageDraft }>();
+const imageEditStarted = createEvent<ImageDraft>();
 const editPdf = createEvent<{ fileId: string; pages: PdfPageEdits }>();
 const pageEditStarted = createEvent<PdfPageEdits>();
 const mergePdf = createEvent<{ files: PdfInput[]; fileId: string }>();
@@ -169,6 +174,14 @@ function getPdfOptions(file: FileWithMetadata, maxBytes: number | undefined) {
     if (file.pageEdits) return { pages: file.pageEdits };
     if (file.compression && 'quality' in file.compression) return file.compression;
     if (maxBytes) return { maxBytes };
+}
+
+function imageSettings(file: FileWithMetadata, maxBytes?: number): ImageConversionOptions | undefined {
+    if (file.imageEdit) {
+        const { scale, ...edit } = file.imageEdit;
+        return { edit, resize: { mode: 'percentage', value: scale } };
+    }
+    return maxBytes ? { encoding: { mode: 'targetSize', maxBytes } } : ($imageOptions.getState() ?? undefined);
 }
 
 const convertFx = createEffect(async () => {
@@ -222,7 +235,7 @@ const convertFx = createEffect(async () => {
                     ...baseRequest,
                     sourceFormat: file.format,
                     targetFormat: file.targetFormat,
-                    imageOptions: maxBytes ? { encoding: { mode: 'targetSize', maxBytes } } : ($imageOptions.getState() ?? undefined),
+                    imageOptions: imageSettings(file, maxBytes),
                 };
             }
             if (isConvertableVideoFormat(file.format) && isVideoTargetFormat(file.targetFormat)) {
@@ -265,6 +278,13 @@ const $appState = createStore<AppState>({
     currentScreen: Screens.Home,
     files: [],
 })
+    .on(imageEditStarted, ({ files: [file] }, imageEdit): AppState => {
+        if (!supportsImageSettings(file.format)) throw new Error('Unsupported image edit.');
+        return {
+            currentScreen: Screens.Processing,
+            files: [{ ...file, format: file.format, targetFormat: file.format, compression: undefined, pageEdits: undefined, imageEdit, state: 'converting', progress: 0 }],
+        };
+    })
     .on(
         pageEditStarted,
         ({ files: [file] }, pageEdits): AppState => ({
@@ -349,7 +369,7 @@ sample({
                 const update = updateMap.get(file.id);
                 if (!update) return file;
                 const { targetFormat, compression } = update;
-                if (!targetFormat) return { ...file, state: 'idle', compression: undefined, pageEdits: undefined };
+                if (!targetFormat) return { ...file, state: 'idle', compression: undefined, imageEdit: undefined, pageEdits: undefined };
 
                 if (
                     (file.format === 'pdf' && pdfExportFormat.safeParse(targetFormat).success) ||
@@ -365,6 +385,7 @@ sample({
                         ...file,
                         format: file.format,
                         targetFormat,
+                        imageEdit: undefined,
                         pageEdits: undefined,
                         compression,
                         state: 'ready',
@@ -469,6 +490,15 @@ sample({
 });
 
 sample({
+    clock: editImage,
+    source: $appState,
+    filter: ({ files, currentScreen }, { fileId }) =>
+        currentScreen === Screens.Configuration && files.length === 1 && files[0].id === fileId && !!files[0].path && supportsImageSettings(files[0].format),
+    fn: (_, { draft }) => draft,
+    target: imageEditStarted,
+});
+
+sample({
     clock: editPdf,
     source: $appState,
     filter: ({ files, currentScreen }, { fileId }) =>
@@ -478,7 +508,7 @@ sample({
 });
 
 sample({
-    clock: [startConversion, mergePdf, pageEditStarted],
+    clock: [startConversion, mergePdf, imageEditStarted, pageEditStarted],
     target: convertFx,
 });
 
@@ -539,7 +569,7 @@ sample({
     fn: (state) => {
         const failed = state.files.filter((f) => f.state === 'failed').length;
 
-        const operation = state.files.every((file) => file.compression) ? 'Compression' : 'Conversion';
+        const operation = state.files.some((file) => file.imageEdit) ? 'Image Edit' : state.files.every((file) => file.compression) ? 'Compression' : 'Conversion';
         const title = failed > 0 ? `${operation} Finished` : `${operation} Complete`;
 
         if (failed > 0) {
@@ -573,7 +603,7 @@ const currentSave = sample({
     fn: (_, { result }) => result,
 });
 const $savedPaths = createStore<Record<string, string>>({})
-    .reset(startConversion, mergePdf, pageEditStarted, resetWizard, clearFiles)
+    .reset(startConversion, mergePdf, imageEditStarted, pageEditStarted, resetWizard, clearFiles)
     .on(currentSave, (paths, result) => ({ ...paths, ...result.savedPaths }));
 
 sample({
@@ -630,6 +660,7 @@ export const $$main = {
     updateFileTargetFormat,
 
     startConversion,
+    editImage,
     editPdf,
     mergePdf,
     cancelAllConversions,
