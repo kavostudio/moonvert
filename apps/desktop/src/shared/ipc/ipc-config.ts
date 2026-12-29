@@ -6,6 +6,7 @@ export type SelectedFile = {
     path: string;
     name: string;
     size: number;
+    originalPath?: string;
     isBundle?: boolean; // True for shapefiles
     bundleFiles?: string[]; // List of component extensions: ['.shp', '.shx', '.dbf', '.prj']
 };
@@ -18,6 +19,7 @@ export type fileSelectionResult = {
 export type SaveDroppedFileRequest = {
     fileName: string;
     fileData: ArrayBuffer;
+    companions?: { fileName: string; fileData: ArrayBuffer }[];
 };
 
 export type SaveDroppedFileResult = {
@@ -41,27 +43,11 @@ export type CancelAllConversionsResult = {
     success: boolean;
 };
 
-export type SaveAllToFolderRequest = {
-    files: Array<{
-        fileId: string;
-        tempPath: string;
-        suggestedFileName: string;
-    }>;
-};
-
-export type SaveAllToFolderResult = {
-    success: boolean;
-    savedPaths?: Record<string, string>; // fileId -> savedPath
-    error?: string;
-};
-
-export type CopyFilesToClipboardRequest = {
-    files: Array<{
-        fileId: string;
-        tempPath: string;
-        suggestedFileName: string;
-    }>;
-};
+export type OutputDestination = { kind: 'ask' | 'downloads' | 'original' } | { kind: 'custom'; folder: string };
+export type OutputFile = { fileId: string; tempPath: string; suggestedFileName: string; sourcePath?: string };
+export type SaveAllToFolderRequest = { files: OutputFile[]; automatic: boolean };
+export type SaveAllToFolderResult = { savedPaths: Record<string, string>; error?: string };
+export type CopyFilesToClipboardRequest = { files: OutputFile[] };
 
 export type CopyFilesToClipboardResult = {
     success: boolean;
@@ -99,6 +85,8 @@ export type IPCChannelMap = {
         request: { path: string; index: number };
         response: { pages: number; jpeg: string } | null;
     };
+    'file:destination': { request: OutputDestination['kind'] | undefined; response: OutputDestination };
+    'file:reveal': { request: string[]; response: void };
     'file:select-files': {
         request: 'pdf' | undefined;
         response: fileSelectionResult;
@@ -198,6 +186,8 @@ export const IPCChannels = {
     engines: { available: 'engines:available', manage: 'engines:manage', cancel: 'engines:cancel' },
     files: {
         previewPage: 'file:preview-page',
+        destination: 'file:destination',
+        reveal: 'file:reveal',
         selectFiles: 'file:select-files',
         saveDroppedFile: 'file:save-dropped-file',
         saveAllToFolder: 'file:save-all-to-folder',

@@ -34,6 +34,7 @@ import type {
 import { toast } from 'sonner';
 import { limitBytes, type Compression } from './configuration/compression';
 import { canConvertFileToFormat } from './configuration/helpers';
+import type { OutputFile, SaveAllToFolderRequest } from 'shared/ipc/ipc-config';
 import { toFileWithMetadata } from './file-utils';
 import { getScreenDimensions, Screens, type ScreenType } from './utils';
 
@@ -68,6 +69,7 @@ export type FileWithMetadata = {
     size: number;
     path?: string;
 
+    originalPath?: string;
     isBundle?: boolean; // True for shapefiles
     bundleFiles?: string[]; // List of component extensions
 
@@ -90,7 +92,6 @@ export type FileWithMetadata = {
         | ({
               state: 'completed';
               resultPath: string;
-              isSaving?: boolean;
               suggestedFileName: string;
               convertedSize: number;
               progress: 100;
@@ -158,15 +159,7 @@ const updateFileProgress = createEvent<{
     progress: ConversionProgress;
 }>();
 
-const updateFileSavedPath = createEvent<{
-    fileId: string;
-    savedPath: string;
-}>();
-
-const setFileSaving = createEvent<{
-    fileId: string;
-    isSaving: boolean;
-}>();
+const saveAs = createEvent();
 
 const cancelAllConversionsFx = createEffect(async () => {
     await window.App.conversion.cancelAllConversions();
@@ -440,7 +433,7 @@ sample({
                     return {
                         ...file,
                         state: 'completed',
-                        suggestedFileName: progress.suggestedFileName,
+                        suggestedFileName: file.compression ? progress.suggestedFileName.replace(/(\.[^.]+)$/, ' compressed$1') : progress.suggestedFileName,
                         progress: progress.progress,
                         resultPath: progress.tempPath,
                         convertedSize: progress.fileSize,
@@ -460,26 +453,6 @@ sample({
             }),
         };
     },
-    target: $appState,
-});
-
-sample({
-    clock: updateFileSavedPath,
-    source: $appState,
-    fn: (state, { fileId, savedPath }) => ({
-        ...state,
-        files: state.files.map((file) => (file.id === fileId ? { ...file, resultPath: savedPath } : file)),
-    }),
-    target: $appState,
-});
-
-sample({
-    clock: setFileSaving,
-    source: $appState,
-    fn: (state, { fileId, isSaving }) => ({
-        ...state,
-        files: state.files.map((file) => (file.id === fileId ? { ...file, isSaving } : file)),
-    }),
     target: $appState,
 });
 
@@ -577,6 +550,46 @@ sample({
     },
 });
 
+const $outputs = $appState.map(({ files, mergeInputs }): OutputFile[] =>
+    files
+        .filter((file) => file.state === 'completed')
+        .map((file) => ({
+            fileId: file.id,
+            tempPath: file.resultPath,
+            suggestedFileName: file.suggestedFileName,
+            sourcePath: file.originalPath ?? file.path ?? mergeInputs?.[0]?.path,
+        })),
+);
+
+const saveFx = createEffect((request: SaveAllToFolderRequest) => window.App.file.saveAllToFolder(request));
+const $savedPaths = createStore<Record<string, string>>({})
+    .reset(startConversion, mergePdf, pageEditStarted, resetWizard, clearFiles)
+    .on(saveFx.doneData, (paths, result) => ({ ...paths, ...result.savedPaths }));
+
+sample({
+    clock: $allFilesProcessed,
+    source: { state: $appState, files: $outputs },
+    filter: ({ state, files }, done) => done && state.currentScreen === Screens.Processing && files.length > 0,
+    fn: ({ files }) => ({ files, automatic: true }),
+    target: saveFx,
+});
+
+sample({
+    clock: saveAs,
+    source: { files: $outputs, paths: $savedPaths, saving: saveFx.pending },
+    filter: ({ saving }) => !saving,
+    fn: ({ files, paths }) => {
+        const unsaved = files.filter((file) => !paths[file.fileId]);
+        return { files: unsaved.length ? unsaved : files, automatic: false };
+    },
+    target: saveFx,
+});
+
+saveFx.doneData.watch(({ error }) => {
+    if (error) toast.error(error);
+});
+saveFx.fail.watch(() => toast.error('Could not save files. Try Save As.'));
+
 export const $$main = {
     $appState,
     $pdfExportOptions,
@@ -611,9 +624,10 @@ export const $$main = {
     mergePdf,
     cancelAllConversions,
     updateFileProgress,
-    updateFileSavedPath,
-
-    setFileSaving,
+    $outputs,
+    $savedPaths,
+    $saving: saveFx.pending,
+    saveAs,
 
     updateScreenDimensions,
 };

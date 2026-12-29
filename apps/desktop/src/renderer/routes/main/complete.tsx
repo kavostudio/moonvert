@@ -40,45 +40,21 @@ export function CompleteScreen() {
                 isConvertableAudioFormat(file.format),
         );
 
+    const { outputs, paths, saving, saveAs } = useUnit({
+        outputs: $$main.$outputs,
+        paths: $$main.$savedPaths,
+        saving: $$main.$saving,
+        saveAs: $$main.saveAs,
+    });
+    const saved = outputs.flatMap((file) => (paths[file.fileId] ? [paths[file.fileId]] : []));
+    const folders = Array.from(new Set(saved.map((path) => path.slice(0, path.lastIndexOf('/')) || '/')));
+    const partial = saved.length > 0 && saved.length < outputs.length;
+    const location = folders.length === 1 ? folders[0] : `${folders.length} folders`;
+    const savedLabel = partial ? `Saved ${saved.length} of ${outputs.length} files to ${location}` : `Saved to ${location}`;
     const handleCopy = async () => {
-        const filesToCopy = completedFiles.map((f) => ({
-            fileId: f.id,
-            tempPath: f.resultPath,
-            suggestedFileName: f.suggestedFileName!,
-        }));
-
-        if (filesToCopy.length === 0) return;
-
-        const result = await window.App.file.copyToClipboard(filesToCopy);
-        toast.success('Copied to clipboard', {});
-
-        if (result.success) {
-        } else {
-            console.error('Failed to copy to clipboard:', result.error);
-        }
-    };
-
-    const handleShare = () => {
-        if (navigator.share) {
-            navigator.share({
-                title: 'Converted Files',
-                text: `${completedFiles.length} files converted`,
-            });
-        }
-    };
-
-    const handleSaveAs = async () => {
-        const filesToSave = completedFiles
-            .filter((f) => f.resultPath && f.suggestedFileName && f.state === 'completed')
-            .map((f) => ({
-                fileId: f.id,
-                tempPath: f.resultPath,
-                suggestedFileName: f.suggestedFileName!,
-            }));
-
-        if (filesToSave.length > 0) {
-            await window.App.file.saveAllToFolder(filesToSave);
-        }
+        const result = await window.App.file.copyToClipboard(outputs);
+        if (result.success) toast.success('Copied to clipboard');
+        else toast.error(result.error ?? 'Could not copy files');
     };
 
     const handleNewConversion = () => {
@@ -115,22 +91,27 @@ export function CompleteScreen() {
                     <h2 className="text-popover-foreground mb-0.5 max-w-[85vw] truncate text-lg font-medium">
                         {edited?.suggestedFileName ?? (files.every((file) => file.compression) ? 'Compression results' : 'Converted files')}
                     </h2>
-                    <p className="text-muted-foreground-softer mb-9 text-base">{compareSizes ? describeMediaSizes(originalSize, totalSizeBytes) : formatBytes(totalSizeBytes)}</p>
+                    <p className="text-muted-foreground-softer mb-2 text-base">{compareSizes ? describeMediaSizes(originalSize, totalSizeBytes) : formatBytes(totalSizeBytes)}</p>
 
                     {completedFiles.length > 0 && (
-                        <div className="flex items-center gap-3">
-                            <Button onClick={handleCopy} variant="secondary">
-                                Copy
-                            </Button>
-
-                            {/* <Button onClick={handleShare} variant="default">
-              Share
-            </Button> */}
-
-                            <Button onClick={handleSaveAs} variant="default">
-                                Save As
-                            </Button>
-                        </div>
+                        <>
+                            <p aria-live="polite" className="text-muted-foreground-softer mb-4 max-w-[80vw] truncate text-sm" title={folders.join('\n')}>
+                                {saving ? 'Saving…' : saved.length > 0 ? savedLabel : null}
+                            </p>
+                            <div className="flex items-center gap-3">
+                                <Button onClick={handleCopy} variant="secondary">
+                                    Copy
+                                </Button>
+                                <Button disabled={saving} onClick={() => saveAs()} variant={saved.length && !partial ? 'secondary' : 'default'}>
+                                    {partial ? 'Save Remaining…' : 'Save As…'}
+                                </Button>
+                                {saved.length > 0 && (
+                                    <Button onClick={() => window.App.file.reveal(saved)} variant={partial ? 'secondary' : 'default'}>
+                                        Show in Finder
+                                    </Button>
+                                )}
+                            </div>
+                        </>
                     )}
 
                     {failedFiles.length > 0 && (

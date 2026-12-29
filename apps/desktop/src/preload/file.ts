@@ -1,4 +1,4 @@
-import { ipcRenderer } from 'electron';
+import { ipcRenderer, webUtils } from 'electron';
 import { IPCChannels, IPCEvents, type IPCEventData, type IPCRequest, type IPCResponse } from 'shared/ipc/ipc-config';
 
 export const fileAPI = {
@@ -7,35 +7,22 @@ export const fileAPI = {
         return ipcRenderer.invoke(IPCChannels.files.selectFiles, filter);
     },
 
-    saveDroppedFile: (fileName: string, fileData: ArrayBuffer): Promise<IPCResponse<'file:save-dropped-file'>> => {
+    saveDroppedFile: (fileName: string, fileData: ArrayBuffer, companions?: IPCRequest<'file:save-dropped-file'>['companions']): Promise<IPCResponse<'file:save-dropped-file'>> => {
         const request: IPCRequest<'file:save-dropped-file'> = {
             fileName,
             fileData,
+            companions,
         };
         return ipcRenderer.invoke(IPCChannels.files.saveDroppedFile, request);
     },
 
-    saveAllToFolder: (
-        files: Array<{
-            fileId: string;
-            tempPath: string;
-            suggestedFileName: string;
-        }>,
-    ): Promise<IPCResponse<'file:save-all-to-folder'>> => {
-        const request: IPCRequest<'file:save-all-to-folder'> = { files };
-        return ipcRenderer.invoke(IPCChannels.files.saveAllToFolder, request);
-    },
-
-    copyToClipboard: (
-        files: Array<{
-            fileId: string;
-            tempPath: string;
-            suggestedFileName: string;
-        }>,
-    ): Promise<IPCResponse<'file:copy-to-clipboard'>> => {
-        const request: IPCRequest<'file:copy-to-clipboard'> = { files };
-        return ipcRenderer.invoke(IPCChannels.files.copyToClipboard, request);
-    },
+    pathForFile: (file: File) => webUtils.getPathForFile(file),
+    destination: (kind?: IPCRequest<'file:destination'>): Promise<IPCResponse<'file:destination'>> => ipcRenderer.invoke(IPCChannels.files.destination, kind),
+    reveal: (paths: string[]): Promise<void> => ipcRenderer.invoke(IPCChannels.files.reveal, paths),
+    saveAllToFolder: (request: IPCRequest<'file:save-all-to-folder'>): Promise<IPCResponse<'file:save-all-to-folder'>> =>
+        ipcRenderer.invoke(IPCChannels.files.saveAllToFolder, request),
+    copyToClipboard: (files: IPCRequest<'file:copy-to-clipboard'>['files']): Promise<IPCResponse<'file:copy-to-clipboard'>> =>
+        ipcRenderer.invoke(IPCChannels.files.copyToClipboard, { files }),
 
     onFileOpenedWith: (callback: (data: IPCEventData<'file:opened-with'>) => void) => {
         const listener = (_: unknown, data: IPCEventData<'file:opened-with'>) => callback(data);
