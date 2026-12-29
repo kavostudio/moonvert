@@ -562,9 +562,19 @@ const $outputs = $appState.map(({ files, mergeInputs }): OutputFile[] =>
 );
 
 const saveFx = createEffect((request: SaveAllToFolderRequest) => window.App.file.saveAllToFolder(request));
+// A previous batch may still be saving when the same inputs are converted again.
+const currentSave = sample({
+    clock: saveFx.done,
+    source: $outputs,
+    filter: (outputs, { params }) => {
+        const paths = new Set(outputs.map((file) => file.tempPath));
+        return params.files.every((file) => paths.has(file.tempPath));
+    },
+    fn: (_, { result }) => result,
+});
 const $savedPaths = createStore<Record<string, string>>({})
     .reset(startConversion, mergePdf, pageEditStarted, resetWizard, clearFiles)
-    .on(saveFx.doneData, (paths, result) => ({ ...paths, ...result.savedPaths }));
+    .on(currentSave, (paths, result) => ({ ...paths, ...result.savedPaths }));
 
 sample({
     clock: $allFilesProcessed,
@@ -585,7 +595,7 @@ sample({
     target: saveFx,
 });
 
-saveFx.doneData.watch(({ error }) => {
+currentSave.watch(({ error }) => {
     if (error) toast.error(error);
 });
 saveFx.fail.watch(() => toast.error('Could not save files. Try Save As.'));

@@ -88,4 +88,7 @@ test('auto-save runs once per finished batch and Save Remaining only retries uns
         ['b'],
     );
     assert.equal(requests[1].automatic, false);
+    $$main.resetWizard();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual($$main.$savedPaths.getState(), {});
 });

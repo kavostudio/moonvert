@@ -57,18 +57,19 @@ export function HomeScreen() {
 
             for (const file of filesArray) {
                 if (file.name.match(/\.(shp|shx|dbf|prj|cpg|sbn|sbx)$/i)) {
-                    const baseName = file.name.replace(/\.[^.]+$/, '');
-                    if (!shapefileGroups.has(baseName)) {
-                        shapefileGroups.set(baseName, []);
+                    const stem = (window.App.file.pathForFile(file) || file.name).replace(/\.[^.]+$/, '');
+                    if (!shapefileGroups.has(stem)) {
+                        shapefileGroups.set(stem, []);
                     }
-                    shapefileGroups.get(baseName)!.push(file);
+                    shapefileGroups.get(stem)!.push(file);
                 } else {
                     otherFiles.push(file);
                 }
             }
 
-            for (const [baseName, shapefiles] of shapefileGroups) {
-                const mainShp = shapefiles.find((f) => f.name.endsWith('.shp') || f.name.endsWith('.SHP'));
+            for (const shapefiles of shapefileGroups.values()) {
+                const baseName = shapefiles[0].name.replace(/\.[^.]+$/, '');
+                const mainShp = shapefiles.find((f) => /\.shp$/i.test(f.name));
 
                 if (!mainShp) {
                     console.warn(`No .shp file found for ${baseName}`);
