@@ -1,10 +1,21 @@
 const { readFile } = require('node:fs/promises');
+const { setTimeout: delay } = require('node:timers/promises');
 
 async function main() {
     const { tag, engines } = JSON.parse(await readFile(process.argv[2], 'utf8'));
-    const response = await fetch(`https://api.github.com/repos/kavostudio/moonvert/releases/tags/${encodeURIComponent(tag)}`, {
-        signal: AbortSignal.timeout(30000),
-    });
+    const url = `https://api.github.com/repos/kavostudio/moonvert/releases/tags/${encodeURIComponent(tag)}`;
+    const loadRelease = () => fetch(url, { signal: AbortSignal.timeout(30000) });
+    let response = await loadRelease();
+    // GitHub can return 404 briefly after creating a release.
+    if (process.argv[3] === '--wait-for-release') {
+        for (const seconds of [2, 4, 8, 16, 30]) {
+            if (response.status !== 404) break;
+            await response.body?.cancel();
+            console.error(`Release ${tag} is not visible yet. Retrying in ${seconds}s.`);
+            await delay(seconds * 1000);
+            response = await loadRelease();
+        }
+    }
     if (response.status === 404 && process.argv[3] === '--allow-missing') {
         console.log('missing');
         return;
