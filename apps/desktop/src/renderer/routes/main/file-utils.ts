@@ -6,6 +6,7 @@ export type FileInput = {
     path: string;
     name: string;
     size: number;
+    originalPath?: string;
     isBundle?: boolean;
     bundleFiles?: string[];
 };
@@ -61,6 +62,7 @@ export function toFileWithMetadata(file: FileInput): FileWithMetadata | null {
         name: file.name,
         size: file.size,
         path: file.path,
+        originalPath: file.originalPath,
         isBundle: file.isBundle,
         bundleFiles: file.bundleFiles,
         state: 'idle',

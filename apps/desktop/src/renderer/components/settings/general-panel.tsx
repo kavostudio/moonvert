@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import type { OutputDestination } from 'shared/ipc/ipc-config';
 import { useUnit } from 'effector-react';
 import { Copy, Globe, Headset, Scale } from 'lucide-react';
 import { Badge } from '../ui/badge';
@@ -126,14 +129,54 @@ function LicenseSection({ licenseState, licenseKey }: LicenseSectionProps) {
     return null;
 }
 
+function OutputSetting() {
+    const [destination, setDestination] = useState<OutputDestination>();
+    async function change(kind?: OutputDestination['kind']) {
+        try {
+            setDestination(await window.App.file.destination(kind));
+        } catch {
+            toast.error('Could not access output settings.');
+        }
+    }
+    useEffect(() => {
+        void change();
+    }, []);
+    return (
+        <div className="flex flex-col gap-1">
+            <label className="flex items-center justify-between gap-2 text-base font-medium">
+                Save files to
+                <select
+                    className="no-drag bg-secondary rounded-md px-2 py-1 text-sm font-normal"
+                    disabled={!destination}
+                    value={destination?.kind ?? 'ask'}
+                    onChange={(event) => {
+                        const kind = event.target.value;
+                        if (kind === 'ask' || kind === 'downloads' || kind === 'original' || kind === 'custom') void change(kind);
+                    }}
+                >
+                    <option value="ask">Ask every time</option>
+                    <option value="original">Same folder as original</option>
+                    <option value="downloads">Downloads</option>
+                    <option value="custom">Custom folder…</option>
+                </select>
+            </label>
+            {destination?.kind === 'custom' && (
+                <button type="button" className="no-drag text-primary truncate text-right text-sm" title={destination.folder} onClick={() => change('custom')}>
+                    {destination.folder} · Change…
+                </button>
+            )}
+        </div>
+    );
+}
+
 export function GeneralPanel() {
     const licenseState = useUnit($$license.$licenseState);
     const licenseKey = licenseState?.status === 'active' || licenseState?.status === 'revoked' ? licenseState.licenseKey : undefined;
     return (
         <>
-            {' '}
             <div className="flex flex-1 flex-col gap-5 px-6 py-5">
                 <h2 className="text-xl font-medium">General</h2>
+                <OutputSetting />
                 <LicenseSection licenseState={licenseState} licenseKey={licenseKey} />
                 <div className="mt-auto flex flex-col gap-2">
                     <Button onClick={() => window.App.window.openDebugLog()} tabIndex={0} variant="terciary" className="w-fit">

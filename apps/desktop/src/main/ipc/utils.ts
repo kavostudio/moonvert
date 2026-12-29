@@ -1,5 +1,5 @@
 import { app } from 'electron';
-import { mkdir, copyFile, readdir, stat } from 'fs/promises';
+import { mkdir, mkdtemp, copyFile, readdir, stat } from 'fs/promises';
 import { logDebug } from 'main/utils/debug-logger';
 import { join, dirname, basename, extname } from 'path';
 import { config } from 'shared/config/app-config';
@@ -10,6 +10,7 @@ export type ShapefileBundleResult = {
     path: string;
     name: string;
     size: number;
+    originalPath: string;
     isBundle: true;
     bundleFiles: string[];
 };
@@ -68,9 +69,8 @@ export async function processShapefileBundle(filePath: string, fileName: string,
 
         // Copy all companions to temp directory
         const tempDir = join(app.getPath('temp'), config.tempFolders.fileDropsTempFolder);
-        const safeBaseName = baseName.replace(/[^a-zA-Z0-9.-]/g, '_');
-        const shapefileDir = join(tempDir, safeBaseName);
-        await mkdir(shapefileDir, { recursive: true });
+        await mkdir(tempDir, { recursive: true });
+        const shapefileDir = await mkdtemp(join(tempDir, 'shape-'));
 
         let totalSize = 0;
         const bundleExtensions: string[] = [];
@@ -78,7 +78,7 @@ export async function processShapefileBundle(filePath: string, fileName: string,
         for (const companion of companions) {
             const sourcePath = join(dir, companion);
             const ext = companion.match(/\.[^.]+$/)?.[0]?.toLowerCase() || '';
-            const destPath = join(shapefileDir, `${safeBaseName}${ext}`);
+            const destPath = join(shapefileDir, `${baseName}${ext}`);
 
             await copyFile(sourcePath, destPath);
             const companionStats = await stat(destPath);
@@ -87,9 +87,10 @@ export async function processShapefileBundle(filePath: string, fileName: string,
         }
 
         return {
-            path: join(shapefileDir, `${safeBaseName}.shp`),
+            path: join(shapefileDir, `${baseName}.shp`),
             name: fileName,
             size: totalSize,
+            originalPath: filePath,
             isBundle: true,
             bundleFiles: bundleExtensions,
         };

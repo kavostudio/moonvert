@@ -1,7 +1,8 @@
-import { randomBytes } from 'crypto';
+import Store from 'electron-store';
+import { copyOutput, destination, fileName as validName, outputFolder } from './output';
 import { BrowserWindow, app, clipboard, dialog, ipcMain, shell } from 'electron';
-import { copyFile, mkdir, writeFile } from 'fs/promises';
-import { extname, isAbsolute, join } from 'path';
+import { mkdir, mkdtemp, writeFile } from 'fs/promises';
+import { dirname, extname, isAbsolute, join, resolve } from 'path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { canCombinePdf, pdfInputs } from '@moonvert/engine/pdf-settings';
@@ -28,6 +29,41 @@ const previewRequest = z.strictObject({
 const previewResult = z.object({ pages: z.int().positive(), jpeg: z.base64() });
 
 export function registerFileHandlers(): void {
+    const staging = join(app.getPath('temp'), config.tempFolders.fileDropsTempFolder);
+    const outputs = z
+        .array(
+            z.object({
+                fileId: z.string().min(1),
+                tempPath: z.string().refine((path) => isAbsolute(path) && dirname(resolve(path)) === staging),
+                suggestedFileName: validName,
+                sourcePath: z.string().refine(isAbsolute).optional(),
+            }),
+        )
+        .min(1);
+    const settings = new Store<{ destination: IPCResponse<'file:destination'> }>({ name: 'output' });
+    const getDestination = () => destination.catch({ kind: 'ask' }).parse(settings.get('destination'));
+    ipcMain.handle(IPCChannels.files.destination, async (event, kind: unknown) => {
+        if (kind === undefined) return getDestination();
+        if (kind === 'custom') {
+            const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender)!, {
+                properties: ['openDirectory', 'createDirectory'],
+                title: 'Choose output folder',
+            });
+            if (result.canceled || !result.filePaths.length) return getDestination();
+            settings.set('destination', { kind, folder: result.filePaths[0] });
+        } else {
+            settings.set('destination', destination.parse({ kind }));
+        }
+        return getDestination();
+    });
+    ipcMain.handle(IPCChannels.files.reveal, (_, paths: unknown) => {
+        const folders = new Set<string>();
+        for (const path of z.array(z.string().refine(isAbsolute)).parse(paths)) {
+            const folder = dirname(path);
+            if (!folders.has(folder)) shell.showItemInFolder(path);
+            folders.add(folder);
+        }
+    });
     ipcMain.handle(IPCChannels.files.previewPage, async (_, request: unknown): Promise<IPCResponse<'file:preview-page'>> => {
         const input = previewRequest.safeParse(request);
         const helper = electronConversionRuntime().nativeHelperPath;
@@ -107,42 +143,25 @@ export function registerFileHandlers(): void {
 
     ipcMain.handle(
         IPCChannels.files.saveDroppedFile,
-        async (event, { fileName, fileData }: IPCRequest<'file:save-dropped-file'>): Promise<IPCResponse<'file:save-dropped-file'>> => {
+        async (_, { fileName, fileData, companions }: IPCRequest<'file:save-dropped-file'>): Promise<IPCResponse<'file:save-dropped-file'>> => {
             try {
-                const tempDir = join(app.getPath('temp'), config.tempFolders.fileDropsTempFolder);
-                await mkdir(tempDir, { recursive: true });
+                await mkdir(staging, { recursive: true });
 
-                const isShapefileRelated = /\.(shp|shx|dbf|prj|cpg|sbn|sbx)$/i.test(fileName);
-
-                let filePath: string;
-                if (isShapefileRelated) {
-                    const extMatch = fileName.match(/\.([^.]+)$/);
-                    const ext = extMatch ? extMatch[1].toLowerCase() : '';
-                    const baseName = fileName.replace(/\.[^.]+$/, '');
-
-                    const safeBaseName = baseName.replace(/[^a-zA-Z0-9.-]/g, '_');
-                    const shapefileDir = join(tempDir, safeBaseName);
-                    await mkdir(shapefileDir, { recursive: true });
-
-                    filePath = join(shapefileDir, `${safeBaseName}.${ext}`);
-                } else {
-                    const uniqueId = randomBytes(8).toString('hex');
-                    const safeFileName = fileName.replace(/[^a-zA-Z0-9.-]/g, '_');
-                    filePath = join(tempDir, `${uniqueId}-${safeFileName}`);
+                validName.parse(fileName);
+                const directory = await mkdtemp(join(staging, 'drop-'));
+                const filePath = join(directory, fileName);
+                for (const companion of companions ?? []) {
+                    const name = validName.parse(companion.fileName);
+                    await writeFile(join(directory, name), Buffer.from(companion.fileData), { flag: 'wx' });
                 }
-
-                const buffer = Buffer.from(fileData);
-                await writeFile(filePath, buffer);
-
-                const fs = await import('fs/promises');
-                const stats = await fs.stat(filePath);
+                await writeFile(filePath, Buffer.from(fileData), { flag: 'wx' });
 
                 return {
                     success: true,
                     file: {
                         path: filePath,
                         name: fileName,
-                        size: stats.size,
+                        size: fileData.byteLength,
                     },
                 };
             } catch (error) {
@@ -155,87 +174,44 @@ export function registerFileHandlers(): void {
         },
     );
 
-    ipcMain.handle(IPCChannels.files.saveAllToFolder, async (event, { files }: IPCRequest<'file:save-all-to-folder'>): Promise<IPCResponse<'file:save-all-to-folder'>> => {
-        try {
-            const window = BrowserWindow.fromWebContents(event.sender);
-
-            const result = await dialog.showOpenDialog(window!, {
+    ipcMain.handle(IPCChannels.files.saveAllToFolder, async (event, request: unknown): Promise<IPCResponse<'file:save-all-to-folder'>> => {
+        const { files, automatic } = z.object({ files: outputs, automatic: z.boolean() }).parse(request);
+        const savedPaths: Record<string, string> = Object.create(null);
+        let setting = getDestination();
+        if (automatic && setting.kind === 'ask') return { savedPaths };
+        if (!automatic) {
+            const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender)!, {
                 properties: ['openDirectory', 'createDirectory'],
                 title: 'Select destination folder',
             });
-
-            if (result.canceled || result.filePaths.length === 0) {
-                return {
-                    success: false,
-                    error: 'No destination folder selected',
-                };
-            }
-
-            const destFolder = result.filePaths[0];
-            const savedPaths: Record<string, string> = {};
-            const { existsSync } = await import('fs');
-            const { basename, extname, join: joinPath } = await import('path');
-
-            for (const file of files) {
-                let finalPath = joinPath(destFolder, file.suggestedFileName);
-
-                if (existsSync(finalPath)) {
-                    const ext = extname(file.suggestedFileName);
-                    const nameWithoutExt = basename(file.suggestedFileName, ext);
-                    let counter = 1;
-
-                    while (existsSync(finalPath)) {
-                        finalPath = joinPath(destFolder, `${nameWithoutExt}(${counter})${ext}`);
-                        counter++;
-                    }
-                }
-
-                await copyFile(file.tempPath, finalPath);
-                savedPaths[file.fileId] = finalPath;
-            }
-
-            shell.openPath(destFolder);
-
-            return {
-                success: true,
-                savedPaths,
-            };
-        } catch (error) {
-            void logDebug('Failed to save files to folder', { error });
-            return {
-                success: false,
-                error: error instanceof Error ? error.message : 'Unknown error',
-            };
+            if (result.canceled || !result.filePaths.length) return { savedPaths };
+            setting = { kind: 'custom', folder: result.filePaths[0] };
         }
+
+        for (const file of files) {
+            const folder = outputFolder(setting, file.sourcePath, app.getPath('downloads'), staging);
+            if (!folder) continue;
+            try {
+                savedPaths[file.fileId] = await copyOutput(file.tempPath, folder, file.suggestedFileName);
+            } catch (error) {
+                void logDebug('Failed to save output', { error });
+            }
+        }
+        if (Object.keys(savedPaths).length < files.length) return { savedPaths, error: 'Some files could not be saved. Choose a folder with Save As.' };
+        if (!automatic && setting.kind === 'custom') void shell.openPath(setting.folder);
+        return { savedPaths };
     });
 
-    ipcMain.handle(IPCChannels.files.copyToClipboard, async (event, { files }: IPCRequest<'file:copy-to-clipboard'>): Promise<IPCResponse<'file:copy-to-clipboard'>> => {
+    ipcMain.handle(IPCChannels.files.copyToClipboard, async (_, request: unknown): Promise<IPCResponse<'file:copy-to-clipboard'>> => {
         try {
+            const { files } = z.object({ files: outputs }).parse(request);
             const tempDir = join(app.getPath('temp'), config.tempFolders.clipboardTempFolder);
             await mkdir(tempDir, { recursive: true });
 
+            const directory = await mkdtemp(join(tempDir, 'copy-'));
             const filePaths: string[] = [];
-            const { existsSync } = await import('fs');
-            const { basename, extname, join: joinPath } = await import('path');
-
-            // Write each file to temp directory
             for (const file of files) {
-                let finalPath = joinPath(tempDir, file.suggestedFileName);
-
-                // Handle duplicate filenames
-                if (existsSync(finalPath)) {
-                    const ext = extname(file.suggestedFileName);
-                    const nameWithoutExt = basename(file.suggestedFileName, ext);
-                    let counter = 1;
-
-                    while (existsSync(finalPath)) {
-                        finalPath = joinPath(tempDir, `${nameWithoutExt}(${counter})${ext}`);
-                        counter++;
-                    }
-                }
-
-                await copyFile(file.tempPath, finalPath);
-                filePaths.push(finalPath);
+                filePaths.push(await copyOutput(file.tempPath, directory, file.suggestedFileName));
             }
 
             // On macOS, we need to use NSFilenamesPboardType with proper plist format
@@ -263,6 +239,8 @@ export function registerFileHandlers(): void {
 }
 
 export function unregisterFileHandlers(): void {
+    ipcMain.removeHandler(IPCChannels.files.destination);
+    ipcMain.removeHandler(IPCChannels.files.reveal);
     ipcMain.removeHandler(IPCChannels.files.selectFiles);
     ipcMain.removeHandler(IPCChannels.files.saveDroppedFile);
     ipcMain.removeHandler(IPCChannels.files.saveAllToFolder);

@@ -1,3 +1,4 @@
+import type { SelectedFile } from 'shared/ipc/ipc-config';
 import { useUnit } from 'effector-react';
 import { Plus } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -10,13 +11,7 @@ import { toast } from 'sonner';
 import { toFileWithMetadata } from './file-utils';
 import { $$main, type FileWithMetadata } from './model';
 
-export type DroppedFile = {
-    path: string;
-    name: string;
-    size: number;
-    isBundle?: boolean; // True for shapefiles
-    bundleFiles?: string[]; // List of component extensions: ['.shp', '.shx', '.dbf', '.prj']
-};
+export type DroppedFile = SelectedFile;
 
 export function HomeScreen() {
     const theme = useUnit($$theme.$theme);
@@ -62,18 +57,19 @@ export function HomeScreen() {
 
             for (const file of filesArray) {
                 if (file.name.match(/\.(shp|shx|dbf|prj|cpg|sbn|sbx)$/i)) {
-                    const baseName = file.name.replace(/\.[^.]+$/, '');
-                    if (!shapefileGroups.has(baseName)) {
-                        shapefileGroups.set(baseName, []);
+                    const stem = (window.App.file.pathForFile(file) || file.name).replace(/\.[^.]+$/, '');
+                    if (!shapefileGroups.has(stem)) {
+                        shapefileGroups.set(stem, []);
                     }
-                    shapefileGroups.get(baseName)!.push(file);
+                    shapefileGroups.get(stem)!.push(file);
                 } else {
                     otherFiles.push(file);
                 }
             }
 
-            for (const [baseName, shapefiles] of shapefileGroups) {
-                const mainShp = shapefiles.find((f) => f.name.endsWith('.shp') || f.name.endsWith('.SHP'));
+            for (const shapefiles of shapefileGroups.values()) {
+                const baseName = shapefiles[0].name.replace(/\.[^.]+$/, '');
+                const mainShp = shapefiles.find((f) => /\.shp$/i.test(f.name));
 
                 if (!mainShp) {
                     console.warn(`No .shp file found for ${baseName}`);
@@ -98,50 +94,41 @@ export function HomeScreen() {
                     continue;
                 }
 
-                const savedFiles: DroppedFile[] = [];
-                for (const file of shapefiles) {
-                    const arrayBuffer = await new Promise<ArrayBuffer>((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.onload = () => resolve(reader.result as ArrayBuffer);
-                        reader.onerror = () => reject(reader.error);
-                        reader.readAsArrayBuffer(file);
-                    });
-
-                    const result = await window.App.file.saveDroppedFile(file.name, arrayBuffer);
-
-                    if (result.success && result.file) {
-                        savedFiles.push(result.file);
-                    }
+                const path = window.App.file.pathForFile(mainShp);
+                const companions = shapefiles.filter((file) => file !== mainShp);
+                const sameFolder = path && companions.every((file) => window.App.file.pathForFile(file) === path.slice(0, -mainShp.name.length) + file.name);
+                let source = path;
+                if (!sameFolder) {
+                    const saved = await window.App.file.saveDroppedFile(
+                        mainShp.name,
+                        await mainShp.arrayBuffer(),
+                        await Promise.all(companions.map(async (file) => ({ fileName: file.name, fileData: await file.arrayBuffer() }))),
+                    );
+                    if (!saved.file) throw new Error(saved.error);
+                    source = saved.file.path;
                 }
-
-                const mainSavedFile = savedFiles.find((f) => f.name.endsWith('.shp') || f.name.endsWith('.SHP'));
-                if (mainSavedFile) {
-                    const totalSize = savedFiles.reduce((sum, f) => sum + f.size, 0);
-                    const bundleExtensions = savedFiles.map((f) => f.name.match(/\.[^.]+$/)?.[0]).filter(Boolean) as string[];
-
-                    droppedFiles.push({
-                        ...mainSavedFile,
-                        size: totalSize,
-                        isBundle: true,
-                        bundleFiles: bundleExtensions,
-                    });
-                }
+                droppedFiles.push({
+                    path: source,
+                    name: mainShp.name,
+                    originalPath: path || undefined,
+                    size: shapefiles.reduce((total, file) => total + file.size, 0),
+                    isBundle: true,
+                    bundleFiles: shapefiles.map((file) => file.name.slice(file.name.lastIndexOf('.')).toLowerCase()),
+                });
             }
 
             for (const file of otherFiles) {
-                const arrayBuffer = await new Promise<ArrayBuffer>((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onload = () => resolve(reader.result as ArrayBuffer);
-                    reader.onerror = () => reject(reader.error);
-                    reader.readAsArrayBuffer(file);
-                });
-
-                const result = await window.App.file.saveDroppedFile(file.name, arrayBuffer);
+                const path = window.App.file.pathForFile(file);
+                if (path) {
+                    droppedFiles.push({ path, name: file.name, size: file.size });
+                    continue;
+                }
+                const result = await window.App.file.saveDroppedFile(file.name, await file.arrayBuffer());
 
                 if (result.success && result.file) {
                     droppedFiles.push(result.file);
                 } else {
-                    console.error(`Failed to process ${file.name}:`, result.error);
+                    toast.error(result.error ?? 'Could not read the dropped file.');
                 }
             }
 
@@ -171,7 +158,7 @@ export function HomeScreen() {
                 console.warn('No valid files were processed');
             }
         } catch (error) {
-            console.error('Error processing dropped files:', error);
+            toast.error(error instanceof Error ? error.message : 'Could not read the dropped files.');
         }
     };
 
