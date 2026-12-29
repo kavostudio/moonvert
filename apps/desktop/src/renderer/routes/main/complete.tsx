@@ -1,7 +1,7 @@
 import { isConvertableAudioFormat, isConvertableImageFormat, isConvertableVideoFormat } from '@moonvert/engine/formats';
 import { useState } from 'react';
 import { useUnit } from 'effector-react';
-import { FolderCheck, ArrowLeft, Plus } from 'lucide-react';
+import { FolderCheck, ArrowLeft, ArrowRight, Plus } from 'lucide-react';
 import { formatBytes } from './file-utils';
 import { $$main, type FailedFile } from './model';
 import { ScreenWrapper } from 'renderer/components/screen-wrapper';
@@ -40,8 +40,10 @@ export function CompleteScreen() {
                 isConvertableAudioFormat(file.format),
         );
 
-    const { outputs, paths, saving, saveAs } = useUnit({
+    const { outputs, paths, saving, saveAs, count, continuing } = useUnit({
         outputs: $$main.$outputs,
+        count: $$main.$continueCount,
+        continuing: $$main.$continuing,
         paths: $$main.$savedPaths,
         saving: $$main.$saving,
         saveAs: $$main.saveAs,
@@ -102,12 +104,24 @@ export function CompleteScreen() {
                                 <Button onClick={handleCopy} variant="secondary">
                                     Copy
                                 </Button>
-                                <Button disabled={saving} onClick={() => saveAs()} variant={saved.length && !partial ? 'secondary' : 'default'}>
+                                <Button disabled={saving || continuing} onClick={() => saveAs()} variant={saved.length && !partial ? 'secondary' : 'default'}>
                                     {partial ? 'Save Remaining…' : 'Save As…'}
                                 </Button>
                                 {saved.length > 0 && (
                                     <Button onClick={() => window.App.file.reveal(saved)} variant={partial ? 'secondary' : 'default'}>
                                         Show in Finder
+                                    </Button>
+                                )}
+                                {count > 0 && (
+                                    <Button
+                                        tabIndex={0}
+                                        disabled={saving || continuing}
+                                        variant="secondary"
+                                        onClick={() => $$main.continueRequested()}
+                                        title="Use these results as input for another operation"
+                                    >
+                                        {continuing ? 'Preparing…' : count === files.length ? 'Continue' : `Continue with ${count} of ${files.length}`}
+                                        <ArrowRight className="size-4" />
                                     </Button>
                                 )}
                             </div>

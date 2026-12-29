@@ -1,5 +1,6 @@
 import { constants } from 'node:fs';
-import { copyFile } from 'node:fs/promises';
+import type { OutputFile, SelectedFile } from 'shared/ipc/ipc-config';
+import { copyFile, link, lstat, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative } from 'node:path';
 import { z } from 'zod';
 
@@ -43,5 +44,27 @@ export async function copyOutput(source: string, folder: string, name: string) {
         } catch (error) {
             if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
         }
+    }
+}
+
+// Converters derive names from the input path. Link each result under its display name
+// on the same volume so even large videos and duplicate names can be reused immediately.
+export async function reuseOutputs(staging: string, files: OutputFile[]): Promise<SelectedFile[]> {
+    const directory = await mkdtemp(join(staging, 'continue-'));
+    const inputs: SelectedFile[] = [];
+    try {
+        for (const file of files) {
+            const info = await lstat(file.tempPath);
+            if (!info.isFile()) throw new Error('Expected a regular output file.');
+            const folder = join(directory, String(inputs.length));
+            await mkdir(folder);
+            const path = join(folder, file.suggestedFileName);
+            await link(file.tempPath, path);
+            inputs.push({ path, name: file.suggestedFileName, size: info.size, originalPath: file.sourcePath });
+        }
+        return inputs;
+    } catch (error) {
+        await rm(directory, { recursive: true, force: true });
+        throw error;
     }
 }

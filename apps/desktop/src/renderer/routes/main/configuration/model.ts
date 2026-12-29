@@ -61,7 +61,7 @@ type FileAction = 'individual' | 'combine';
 const actionChanged = createEvent<FileAction>();
 const $action = createStore<FileAction | null>(null)
     .on(actionChanged, (_, action) => action)
-    .reset(reset, $$main.resetWizard, $$main.clearFiles);
+    .reset(reset, $$main.resetWizard, $$main.clearFiles, $$main.continued);
 const $pdfActions = combine($$main.$appState, $action, ({ files }, action) => {
     if (!files.length || !files.every((file): file is PdfInput => !!file.path && canCombinePdf(file.format))) return null;
     const pdfCount = files.filter((file) => file.format === 'pdf').length;

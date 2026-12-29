@@ -37,7 +37,7 @@ import { toast } from 'sonner';
 import { limitBytes, type Compression } from './configuration/compression';
 import { canConvertFileToFormat } from './configuration/helpers';
 import type { OutputFile, SaveAllToFolderRequest } from 'shared/ipc/ipc-config';
-import { toFileWithMetadata } from './file-utils';
+import { detectFormatAndCheckAcceptance, toFileWithMetadata } from './file-utils';
 import { getScreenDimensions, Screens, type ScreenType } from './utils';
 
 export type FileState = 'idle' | 'ready' | 'converting' | 'completed' | 'failed';
@@ -126,28 +126,39 @@ const filesOpenedWith = createEvent<FileWithMetadata[]>();
 const reorderPdfFiles = createEvent<PdfInput[]>();
 const removeFile = createEvent<string>(); // fileId
 const clearFiles = createEvent();
+const continueRequested = createEvent();
+const returnToResults = createEvent();
+type Results = { state: AppState; paths: Record<string, string> };
+const continued = createEvent<{ previous: Results; files: FileWithMetadata[] }>();
+const restored = createEvent<Results>();
+const $previousResults = createStore<Results[]>([])
+    .on(continued, (history, { previous }) => [...history, previous])
+    .on(restored, (history) => history.slice(0, -1))
+    .reset(resetWizard, clearFiles, filesOpenedWith, navigateTo.filter({ fn: (screen) => screen === Screens.Home }));
+const $canReturn = $previousResults.map((history) => history.length > 0);
+sample({ clock: returnToResults, source: $previousResults, filter: (history) => history.length > 0, fn: (history) => history[history.length - 1], target: restored });
 
 const updateFileTargetFormat = createEvent<{ fileId: string; targetFormat: FileFormat | null; compression?: Compression }[]>();
 
 const imageOptionsChanged = createEvent<ImageConversionOptions | null>();
 const $imageOptions = createStore<ImageConversionOptions | null>(null)
     .on(imageOptionsChanged, (_, options) => options)
-    .reset(resetWizard, clearFiles);
+    .reset(resetWizard, clearFiles, continued);
 
 const videoOptionsChanged = createEvent<VideoOptions | null>();
 const $videoOptions = createStore<VideoOptions | null>(null)
     .on(videoOptionsChanged, (_, options) => options)
-    .reset(resetWizard, clearFiles);
+    .reset(resetWizard, clearFiles, continued);
 
 const pdfExportOptionsChanged = createEvent<PdfExportOptions | null>();
 const $pdfExportOptions = createStore<PdfExportOptions | null>(null)
     .on(pdfExportOptionsChanged, (_, options) => options)
-    .reset(resetWizard, clearFiles);
+    .reset(resetWizard, clearFiles, continued);
 
 const audioOptionsChanged = createEvent<AudioOptions | null>();
 const $audioOptions = createStore<AudioOptions | null>(null)
     .on(audioOptionsChanged, (_, options) => options)
-    .reset(resetWizard, clearFiles);
+    .reset(resetWizard, clearFiles, continued);
 
 const startConversion = createEvent();
 const editImage = createEvent<{ fileId: string; draft: ImageDraft }>();
@@ -310,6 +321,8 @@ const $appState = createStore<AppState>({
             ],
         }),
     )
+    .on(continued, (_, { files }) => ({ currentScreen: Screens.Configuration, files }))
+    .on(restored, (_, { state }) => state)
     .on(clearFiles, (state) => ({
         ...state,
         files: [],
@@ -587,7 +600,7 @@ const $outputs = $appState.map(({ files, mergeInputs }): OutputFile[] =>
             fileId: file.id,
             tempPath: file.resultPath,
             suggestedFileName: file.suggestedFileName,
-            sourcePath: file.originalPath ?? file.path ?? mergeInputs?.[0]?.path,
+            sourcePath: file.originalPath ?? file.path ?? mergeInputs?.[0]?.originalPath ?? mergeInputs?.[0]?.path,
         })),
 );
 
@@ -603,7 +616,8 @@ const currentSave = sample({
     fn: (_, { result }) => result,
 });
 const $savedPaths = createStore<Record<string, string>>({})
-    .reset(startConversion, mergePdf, imageEditStarted, pageEditStarted, resetWizard, clearFiles)
+    .reset(startConversion, mergePdf, imageEditStarted, pageEditStarted, resetWizard, clearFiles, continued)
+    .on(restored, (_, { paths }) => paths)
     .on(currentSave, (paths, result) => ({ ...paths, ...result.savedPaths }));
 
 sample({
@@ -624,6 +638,33 @@ sample({
     },
     target: saveFx,
 });
+
+// The actual result can be a ZIP even when the requested target was an image or PDF.
+const $reusable = $outputs.map((files) => files.filter((file) => detectFormatAndCheckAcceptance(file.suggestedFileName)));
+const $continueCount = $reusable.map((files) => files.length);
+const reuseFx = createEffect(async ({ files }: { files: OutputFile[]; state: AppState }) => {
+    const inputs = await window.App.file.reuseOutputs(files);
+    return inputs.map((input) => {
+        const file = toFileWithMetadata(input);
+        if (!file) throw new Error('Unsupported result.');
+        return file;
+    });
+});
+sample({
+    clock: continueRequested,
+    source: { state: $appState, files: $reusable, saving: saveFx.pending, pending: reuseFx.pending },
+    filter: ({ state, files, saving, pending }) => state.currentScreen === Screens.Complete && files.length > 0 && !saving && !pending,
+    fn: ({ state, files }) => ({ state, files }),
+    target: reuseFx,
+});
+sample({
+    clock: reuseFx.done,
+    source: { state: $appState, paths: $savedPaths },
+    filter: ({ state }, { params }) => state === params.state,
+    fn: (previous, { result }) => ({ previous, files: result }),
+    target: continued,
+});
+reuseFx.fail.watch(() => toast.error('Could not reopen the results. Try Save As…'));
 
 currentSave.watch(({ error }) => {
     if (error) toast.error(error);
@@ -666,6 +707,12 @@ export const $$main = {
     cancelAllConversions,
     updateFileProgress,
     $outputs,
+    $continueCount,
+    $continuing: reuseFx.pending,
+    continueRequested,
+    continued,
+    $canReturn,
+    returnToResults,
     $savedPaths,
     $saving: saveFx.pending,
     saveAs,

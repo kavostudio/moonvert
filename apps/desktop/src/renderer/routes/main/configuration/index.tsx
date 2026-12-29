@@ -32,6 +32,7 @@ import { $$license } from 'renderer/entities/license/model';
 export function ConfigurationScreen() {
     const { steps, currentStepIndex, selectedTargetFormats } = useUnit($$configuration.$configState);
     const groupedFiles = useUnit($$configuration.$groupedFiles);
+    const canReturn = useUnit($$main.$canReturn);
     const initialized = useUnit($$configuration.$initialized);
     const canProceed = useUnit($$configuration.$canProceedToNextStep);
 
@@ -310,8 +311,13 @@ export function ConfigurationScreen() {
             ) : (
                 <div className="bg-secondary-foreground border-border-muted flex items-center justify-between border-t px-4.25 pt-4.25 pb-5">
                     {currentStepIndex === 0 ? (
-                        <Button tabIndex={0} className="h-8 px-4 transition-none focus-visible:ring-2" onClick={() => $$main.navigateTo('home')} variant="secondary">
-                            Cancel
+                        <Button
+                            tabIndex={0}
+                            className="h-8 px-4 transition-none focus-visible:ring-2"
+                            onClick={() => (canReturn ? $$main.returnToResults() : $$main.navigateTo('home'))}
+                            variant="secondary"
+                        >
+                            {canReturn ? 'Back to Results' : 'Cancel'}
                         </Button>
                     ) : (
                         <Button onClick={() => $$configuration.previousStep()} variant="accent-secondary-foreground">

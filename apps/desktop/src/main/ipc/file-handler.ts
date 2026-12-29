@@ -1,5 +1,5 @@
 import Store from 'electron-store';
-import { copyOutput, destination, fileName as validName, outputFolder } from './output';
+import { reuseOutputs, copyOutput, destination, fileName as validName, outputFolder } from './output';
 import { BrowserWindow, app, clipboard, dialog, ipcMain, shell } from 'electron';
 import { mkdir, mkdtemp, writeFile } from 'fs/promises';
 import { dirname, extname, isAbsolute, join, resolve } from 'path';
@@ -34,7 +34,7 @@ export function registerFileHandlers(): void {
         .array(
             z.object({
                 fileId: z.string().min(1),
-                tempPath: z.string().refine((path) => isAbsolute(path) && dirname(resolve(path)) === staging),
+                tempPath: z.string().refine((path) => isAbsolute(path) && path === resolve(path) && dirname(path) === staging),
                 suggestedFileName: validName,
                 sourcePath: z.string().refine(isAbsolute).optional(),
             }),
@@ -174,6 +174,8 @@ export function registerFileHandlers(): void {
         },
     );
 
+    ipcMain.handle(IPCChannels.files.reuseOutputs, (_, request: unknown): Promise<IPCResponse<'file:reuse-outputs'>> => reuseOutputs(staging, outputs.parse(request)));
+
     ipcMain.handle(IPCChannels.files.saveAllToFolder, async (event, request: unknown): Promise<IPCResponse<'file:save-all-to-folder'>> => {
         const { files, automatic } = z.object({ files: outputs, automatic: z.boolean() }).parse(request);
         const savedPaths: Record<string, string> = Object.create(null);
@@ -243,6 +245,7 @@ export function unregisterFileHandlers(): void {
     ipcMain.removeHandler(IPCChannels.files.reveal);
     ipcMain.removeHandler(IPCChannels.files.selectFiles);
     ipcMain.removeHandler(IPCChannels.files.saveDroppedFile);
+    ipcMain.removeHandler(IPCChannels.files.reuseOutputs);
     ipcMain.removeHandler(IPCChannels.files.saveAllToFolder);
     ipcMain.removeHandler(IPCChannels.files.copyToClipboard);
 }
