@@ -59,6 +59,8 @@ pnpm dev
 - **Refresh an expired bundle** by running the [native workflow](.github/workflows/native-dependencies.yml) on `main` or `release/v2.0.0`.
 - **Update dependencies** by checking upstream signatures or checksums before changing [archive pins](scripts/native-sources.lock), [Python wheels](packages/engine/python/requirements.txt) or [AV1 build tools](scripts/ffmpeg-requirements.txt). Node also has an [executable pin](scripts/build-cli-darwin.sh).
 
+CI restores unchanged tools from the latest trusted native archive, verifies its attestation and checksums, then smoke-tests the complete bundle. A missing or unverifiable archive triggers a full build. When adding a source or build input, include it in the affected [tool fingerprints](scripts/native-inputs.sh).
+
 Run `bash scripts/check-native-binaries.sh` to test installed tools. Test VideoToolbox on a physical Mac.
 
 ### Modular builds

@@ -24,8 +24,9 @@ cat >gh <<'MOCK'
 set -eu
 case "$1" in
   api)
-    [[ "$2" == "repos/kavostudio/moonvert/actions/artifacts?name=native-$(head -1 original/native.sha256)" ]] || exit 0
-    echo "123 abc main" ;;
+    name="native-$(head -1 original/native.sha256)"
+    [[ "$2" == "repos/kavostudio/moonvert/actions/artifacts?name=$name" || "$2" == *'?per_page=100' ]] || exit 0
+    echo "123 abc main $name" ;;
   run)
     [[ "$3" == "${NATIVE_RUN_ID:-123}" ]]
     # gh run download receives its destination as the final argument.
@@ -74,8 +75,43 @@ test ! -e dist/node/darwin-arm64/node
 bash scripts/native-bundle.sh
 diff -r original dist
 
+# Workflow changes alone reuse all five tools.
+rm -rf dist
+echo changed >> .github/workflows/native-dependencies.yml
+bash scripts/native-bundle.sh restore
+bash scripts/native-bundle.sh record
+diff -r original dist
+
 # Changing an input must invalidate an otherwise intact cache.
 echo changed >> packages/engine/python/requirements.txt
 expect_failure
 grep -q "No published native build" error.log
 diff -r original dist
+
+# A new release may reuse individual tools, but only after verifying the archive.
+rm -rf dist
+if REJECT=1 bash scripts/native-bundle.sh restore 2>error.log; then exit 1; fi
+if BUNDLE=damaged bash scripts/native-bundle.sh restore 2>error.log; then exit 1; fi
+test ! -e dist
+
+# Simulate rebuilding the geospatial helper and smoke-testing the bundle.
+echo 'mkdir -p dist/python && cp -R original/python/. dist/python/ && echo python >> rebuilt' > scripts/build-python-darwin.sh
+echo 'echo checked >> rebuilt' > scripts/check-native-binaries.sh
+bash scripts/native-bundle.sh restore
+test ! -e dist/python
+bash scripts/build-all-binaries.sh --reuse
+printf 'python\nchecked\n' | cmp - rebuilt
+bash scripts/native-bundle.sh
+
+# The Python runtime also builds dav1d, unlike Python packages used only for maps.
+check_inputs() {
+  bash scripts/native-inputs.sh > before
+  echo "$1 changed" >> scripts/native-sources.lock
+  bash scripts/native-inputs.sh > after
+  awk 'NR == FNR {previous[$1]=$2; next} previous[$1] != $2 {print $1}' before after > changed
+  shift
+  printf '%s\n' "$@" | cmp - changed
+}
+check_inputs python python ffmpeg
+check_inputs office2pdf office2pdf
+check_inputs dav1d ffmpeg
