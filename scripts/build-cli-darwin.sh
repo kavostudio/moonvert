@@ -11,11 +11,13 @@ helpers=(ffmpeg/darwin-arm64/ffmpeg moonvert-native/darwin-arm64/moonvert-native
 if [[ ${BUILD_TYPE:-standard} == modular ]]; then
   out=dist/standalone-modular
 else
-  helpers+=(pandoc/darwin-arm64/pandoc python/darwin/convert_geo)
+  helpers+=(pandoc/darwin-arm64/pandoc office2pdf/darwin-arm64/office2pdf python/darwin/convert_geo)
 fi
 rm -rf "$out"
 mkdir -p "$out/bin" "$out/node_modules/@imagemagick/magick-wasm"
 cp -R dist/cli "$out/"
+mkdir -p "$out/licenses"
+cp licenses/office2pdf.txt "$out/licenses/"
 cp "$runtime" "$out/bin/node"
 cp dist/node/darwin-arm64/LICENSE "$out/bin/LICENSE"
 cp "$wasm" "$out/node_modules/@imagemagick/magick-wasm/magick.wasm"

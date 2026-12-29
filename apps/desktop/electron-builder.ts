@@ -20,7 +20,12 @@ const ffmpeg = { from: '../../dist/ffmpeg/darwin-${arch}/ffmpeg', to: 'ffmpeg/ff
 const resourcesByBuild = {
     light: [],
     modular: [ffmpeg, { from: '../../dist/engines.json', to: 'engines.json' }],
-    standard: [ffmpeg, { from: '../../dist/pandoc/darwin-${arch}/pandoc', to: 'pandoc/pandoc' }, { from: '../../dist/python/darwin/convert_geo', to: 'python/convert_geo' }],
+    standard: [
+        ffmpeg,
+        { from: '../../dist/office2pdf/darwin-${arch}/office2pdf', to: 'office2pdf/office2pdf' },
+        { from: '../../dist/pandoc/darwin-${arch}/pandoc', to: 'pandoc/pandoc' },
+        { from: '../../dist/python/darwin/convert_geo', to: 'python/convert_geo' },
+    ],
 };
 
 const s3Bucket = process.env.S3_BUCKET;
@@ -151,6 +156,10 @@ export default {
         compression: 'maximum',
         asarUnpack: ['**/*.node'],
         asar: true,
-        extraResources: [...resourcesByBuild[buildType], { from: '../../dist/moonvert-native/darwin-${arch}/moonvert-native', to: 'moonvert-native/moonvert-native' }],
+        extraResources: [
+            ...resourcesByBuild[buildType],
+            { from: '../../licenses/office2pdf.txt', to: 'licenses/office2pdf.txt' },
+            { from: '../../dist/moonvert-native/darwin-${arch}/moonvert-native', to: 'moonvert-native/moonvert-native' },
+        ],
     },
 } satisfies Configuration;

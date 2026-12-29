@@ -132,6 +132,8 @@ export const FORMAT_METADATA: Record<FileFormat, FormatMetadata> = {
     },
 
     // Document formats
+    pptx: { name: 'PPTX', extension: '.pptx', description: 'Microsoft PowerPoint presentation', category: formatCategories.Document },
+    xlsx: { name: 'XLSX', extension: '.xlsx', description: 'Microsoft Excel workbook', category: formatCategories.Document },
     docx: {
         name: 'DOCX',
         extension: '.docx',

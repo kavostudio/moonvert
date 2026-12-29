@@ -105,6 +105,16 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
+## office2pdf
+
+**Used for:** DOCX, PPTX and XLSX to PDF
+
+**License:** [Apache 2.0](licenses/office2pdf.txt)
+
+**Source Code:** https://github.com/developer0hye/office2pdf/tree/v0.12.1
+
+---
+
 ## Pandoc
 
 **Used for:** Document format conversion

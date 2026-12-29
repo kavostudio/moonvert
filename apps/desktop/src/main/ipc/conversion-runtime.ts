@@ -41,6 +41,7 @@ export function electronConversionRuntime(): ConversionRuntime {
                   },
               })
             : createEngines({
+                  office2pdf: { kind: 'bundled', path: binary('office2pdf') },
                   pandoc: { kind: 'bundled', path: binary('pandoc') },
                   geospatial: dev ? { kind: 'system', command: 'python3' } : { kind: 'bundled', path: join(process.resourcesPath, 'python', 'convert_geo') },
               }),

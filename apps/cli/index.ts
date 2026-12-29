@@ -71,6 +71,7 @@ function runtime(outputDirectory: string): ConversionRuntime {
                   consent: process.argv[3] === '--download-engines' ? async () => true : undefined,
               })
             : createEngines({
+                  office2pdf: { kind: 'bundled', path: join(dist, 'office2pdf', platform, 'office2pdf') },
                   pandoc: development && !existsSync(pandoc) ? { kind: 'system', command: 'pandoc' } : { kind: 'bundled', path: pandoc },
                   geospatial: useScript ? { kind: 'system', command: 'python3' } : { kind: 'bundled', path: helper },
               }),
@@ -123,7 +124,7 @@ async function convert() {
 if (process.argv[2] === 'engines') {
     try {
         const request = engineAction.safeParse({ action: process.argv[3] ?? 'list', engine: process.argv[4] });
-        if (!request.success) throw new Error('Use engines list, install, repair, remove or cleanup with pandoc or geospatial.');
+        if (!request.success) throw new Error('Use engines list, install, repair, remove or cleanup with pandoc, geospatial or office2pdf.');
         if (!modular && request.data.action !== 'list') throw new Error('Only modular builds support engine changes.');
         send({ type: 'engines', engines: modular ? await manageEngines(storage, 'cli', request.data, new AbortController().signal) : null });
     } catch (error) {
@@ -145,7 +146,7 @@ if (process.argv[2] === 'engines') {
     }
 } else {
     console.error(
-        'Usage: moonvert formats [--image-settings | --video-settings | --audio-settings | --pdf-settings] | convert [--download-engines] < batch.json | engines [list|install|repair|remove|cleanup] [pandoc|geospatial]',
+        'Usage: moonvert formats [--image-settings | --video-settings | --audio-settings | --pdf-settings] | convert [--download-engines] < batch.json | engines [list|install|repair|remove|cleanup] [pandoc|geospatial|office2pdf]',
     );
     process.exitCode = 1;
 }

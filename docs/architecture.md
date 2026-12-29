@@ -41,7 +41,7 @@ Send one batch per process with unique file IDs. Read newline-delimited JSON pro
 
 ## Optional executables
 
-The [runtime resolver](../packages/engine/src/converters/runtime.ts) checks Pandoc and the geospatial helper only when a conversion needs them. Development hosts can supply system commands. Standard builds use bundled binaries. [Modular builds](../CONTRIBUTING.md#modular-builds) ship pinned hashes and sizes in `engines.json` and look under `~/Library/Application Support/Moonvert/engines` for `pandoc/<sha256>/pandoc` and `geospatial/<sha256>/convert_geo`.
+The [runtime resolver](../packages/engine/src/converters/runtime.ts) checks office2pdf, Pandoc and the geospatial helper only when a conversion needs them. Development hosts can supply system commands. Standard builds use bundled binaries. [Modular builds](../CONTRIBUTING.md#modular-builds) ship pinned hashes and sizes in `engines.json` and look under `~/Library/Application Support/Moonvert/engines` for `office2pdf/<sha256>/office2pdf`, `pandoc/<sha256>/pandoc` and `geospatial/<sha256>/convert_geo`.
 
 The [packaging script](../scripts/package-engines.cjs) uses the native bundle’s Node runtime to generate identical gzip streams during publishing and app builds. It checks executable hashes against `native.sha256` and derives the GitHub prerelease tag from the hashes and sizes of both binaries and archives. Local builds reuse compressed sizes and hashes when the verified input and Node and zlib versions match. Publishing always regenerates both archives. The app ships these pins in `engines.json`. Desktop code signing covers that file. The standalone CLI relies on the integrity of its installation.
 

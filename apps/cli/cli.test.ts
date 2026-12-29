@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { z } from 'zod';
+import { AllowedConversionOptions } from '@moonvert/engine/formats';
 import { ConversionManager } from '@moonvert/engine/manager';
 import { createEngines, type ConversionRuntime } from '@moonvert/engine/runtime';
 
@@ -17,6 +18,16 @@ function cli(input: string) {
         .map((line): unknown => JSON.parse(line));
     return { status: child.status, events };
 }
+
+test('Office export adds PDF without exposing presentation or spreadsheet output', () => {
+    assert.deepEqual(AllowedConversionOptions.xlsx, ['pdf']);
+    assert.deepEqual(AllowedConversionOptions.pptx, ['pdf']);
+    assert.ok(AllowedConversionOptions.docx.includes('pdf'));
+    assert.ok(AllowedConversionOptions.docx.includes('html'));
+    for (const targets of Object.values(AllowedConversionOptions)) {
+        assert.ok(!targets.some((format: string) => format === 'pptx' || format === 'xlsx'));
+    }
+});
 
 test('rejects malformed batches before starting work', () => {
     for (const input of ['{', '{}', '{"outputDirectory":".","conversions":[]}']) {
@@ -60,7 +71,11 @@ test('canceling a batch does not prevent the next batch from running', async (t)
         outputDirectory,
         workerDirectory: resolve('../../dist/cli/workers'),
         ffmpegPath: 'ffmpeg',
-        engines: createEngines({ pandoc: { kind: 'system', command: 'pandoc' }, geospatial: { kind: 'system', command: 'python3' } }),
+        engines: createEngines({
+            office2pdf: { kind: 'system', command: 'office2pdf' },
+            pandoc: { kind: 'system', command: 'pandoc' },
+            geospatial: { kind: 'system', command: 'python3' },
+        }),
         scriptPath: null,
         videoEncoder: 'software',
         logDebug: () => {},

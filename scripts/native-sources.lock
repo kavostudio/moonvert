@@ -11,3 +11,4 @@ python 8f49cf65aeaf5f9e412ba809c8fd298bdd062e51995dcbe68fc566d70495ead4 https://
 node 3c50870c74752340f1413be9b5005f1b1d71dbbe8e1a890a9425568614a75b5b https://nodejs.org/dist/v22.24.0/node-v22.24.0-darwin-arm64.tar.gz
 pandoc 3eaeb3bd10982aecba5dd76158745a4f805afb39ab72a519bba2533c98ce002d https://github.com/jgm/pandoc/releases/download/3.8.3/pandoc-3.8.3-arm64-macOS.zip
 dav1d afc5378daba30eafd11d7b4f0ec863270d7b175f38393a2e1e0ff76f3a45c8b9 https://code.videolan.org/videolan/dav1d/-/archive/1.5.5/dav1d-1.5.5.tar.bz2
+office2pdf 2b546635258928c0fda9766579912d161a7d57201af963267fcfb86954ca0f34 https://codeload.github.com/developer0hye/office2pdf/tar.gz/refs/tags/v0.12.1

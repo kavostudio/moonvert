@@ -9,7 +9,7 @@ export const ImageFileFormatZod = z.enum(['png', 'jpg', 'jpeg', 'heic', 'webp', 
 
 export type ImageFileFormat = z.infer<typeof ImageFileFormatZod>;
 
-export const DocumentFileFormatZod = z.enum(['docx', 'odt', 'rtf', 'txt', 'md', 'html', 'tex', 'pdf']);
+export const DocumentFileFormatZod = z.enum(['docx', 'pptx', 'xlsx', 'odt', 'rtf', 'txt', 'md', 'html', 'tex', 'pdf']);
 
 export type DocumentFileFormat = z.infer<typeof DocumentFileFormatZod>;
 

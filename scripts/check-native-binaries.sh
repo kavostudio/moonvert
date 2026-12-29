@@ -8,8 +8,9 @@ export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 ffmpeg=dist/ffmpeg/darwin-arm64/ffmpeg
 node=dist/node/darwin-arm64/node
 pandoc=dist/pandoc/darwin-arm64/pandoc
+office=dist/office2pdf/darwin-arm64/office2pdf
 geo=dist/python/darwin/convert_geo
-for binary in "$ffmpeg" "$node" "$pandoc" "$geo"; do
+for binary in "$ffmpeg" "$node" "$pandoc" "$office" "$geo"; do
   lipo "$binary" -verify_arch arm64
   libraries=$(otool -L "$binary")
   if echo "$libraries" | tail -n +2 | grep -Ev '^[[:space:]]+/(usr/lib|System/Library)/'; then
@@ -19,6 +20,9 @@ for binary in "$ffmpeg" "$node" "$pandoc" "$geo"; do
 done
 
 "$node" -e 'if (process.arch !== "arm64") process.exit(1)'
+echo '# Moonvert' | "$pandoc" -f markdown -o "$work/input.docx"
+"$office" "$work/input.docx" -o "$work/output.pdf"
+test "$(head -c 5 "$work/output.pdf")" = '%PDF-'
 echo '# Moonvert' | "$pandoc" -f markdown -t html | grep -q 'Moonvert'
 echo '{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[10,20]}}' > "$work/input.geojson"
 "$geo" "$work/input.geojson" "$work/output.gpkg" geojson gpkg
