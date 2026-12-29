@@ -71,7 +71,7 @@ Manage downloads in **Settings → Engines** or use `moonvert engines list`, `mo
 
 #### Publishing optional engines
 
-Run [Publish optional engines](.github/workflows/publish-engines.yml) manually on `main` or `release/v2.0.0` after the native build. The workflow must exist on the default branch. It uses the GitHub Actions token to publish the archives as a prerelease. No engine signing key is needed.
+After a successful build and attestation on `main` or `release/v2.0.0`, the native workflow [publishes optional engines](.github/workflows/publish-engines.yml) from that run as a GitHub prerelease. Pull requests only build and test. To retry publishing without rebuilding, run **Publish optional engines** manually on either branch once the workflow is on the default branch.
 
 Build the modular app from the same native bundle. For modular builds, `pnpm release:app` checks all engine assets against the pinned sizes and hashes before packaging. For the CLI, run `node scripts/verify-engine-release.cjs dist/standalone-modular/engines.json` before shipping. Rerunning the workflow reuses matching releases and stops on mismatches. Keep older prereleases available for existing installs.
 

@@ -26,7 +26,7 @@ matches() {
 
 case ${1:-ensure} in
   record) manifest dist >dist/native.sha256; exit ;;
-  ensure) if matches dist; then exit; fi ;;
+  ensure) if [[ -z ${NATIVE_RUN_ID:-} ]] && matches dist; then exit; fi ;;
   *) echo "Usage: $0 [ensure|record]" >&2; exit 2 ;;
 esac
 
@@ -37,15 +37,23 @@ trap 'rm -rf "$work"' EXIT
 trap 'echo "Could not verify native dependencies. Check gh auth status or run pnpm build:binaries to compile locally." >&2' ERR
 
 # Only accept archives attested for the upstream workflow and a trusted branch.
-run=$(gh api "repos/$repo/actions/artifacts?name=$name" --jq '
-  first(.artifacts[] | select(.expired == false) | .workflow_run |
-    select(.head_branch == "main" or .head_branch == "release/v2.0.0") |
-    [.id, .head_sha, .head_branch] | @tsv)')
-if [[ -z "$run" ]]; then
-  echo "No published native build matches these inputs. Run pnpm build:binaries to build locally." >&2
-  exit 1
+if [[ -n ${NATIVE_RUN_ID:-} ]]; then
+  # Parallel builds can share a cache key. Publish the exact run that just attested.
+  id=$NATIVE_RUN_ID
+  sha=$GITHUB_SHA
+  branch=${GITHUB_REF#refs/heads/}
+  [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/heads/release/v2.0.0 ]] || exit 1
+else
+  run=$(gh api "repos/$repo/actions/artifacts?name=$name" --jq '
+    first(.artifacts[] | select(.expired == false) | .workflow_run |
+      select(.head_branch == "main" or .head_branch == "release/v2.0.0") |
+      [.id, .head_sha, .head_branch] | @tsv)')
+  if [[ -z "$run" ]]; then
+    echo "No published native build matches these inputs. Run pnpm build:binaries to build locally." >&2
+    exit 1
+  fi
+  read -r id sha branch <<< "$run"
 fi
-read -r id sha branch <<< "$run"
 gh run download "$id" --repo "$repo" --name "$name" --dir "$work"
 archive="$work/moonvert-darwin-arm64-$sha.tar.gz"
 gh attestation verify "$archive" --repo "$repo" --deny-self-hosted-runners \
