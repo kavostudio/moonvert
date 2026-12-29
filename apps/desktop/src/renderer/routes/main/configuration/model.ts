@@ -1,7 +1,8 @@
 import { combine, createEvent, createStore, sample } from 'effector';
 import type { FileFormat } from '@moonvert/engine/types';
-import { canCombinePdf, pdfExportFormat, type PdfExportFormat } from '@moonvert/engine/pdf-settings';
+import { canCombinePdf } from '@moonvert/engine/pdf-settings';
 import { $$main, type PdfInput } from '../model';
+import { limitBytes, type Compression } from './compression';
 import type { FileGroup } from './helpers';
 import { groupFilesByType } from './helpers';
 
@@ -17,8 +18,9 @@ const previousStep = createEvent();
 const setTargetFormat = createEvent<{ group: FileGroup; format: FileFormat }>();
 const reset = createEvent();
 
-const $pdfExportTarget = createStore<PdfExportFormat>('png')
-    .on(setTargetFormat, (current, { group, format }) => (group === 'pdf' ? (pdfExportFormat.safeParse(format).data ?? current) : current))
+const compressionChanged = createEvent<{ group: FileGroup; compression: Compression | null }>();
+const $compression = createStore<Partial<Record<FileGroup, Compression | null>>>({})
+    .on(compressionChanged, (state, { group, compression }) => ({ ...state, [group]: compression }))
     .reset(initialize, reset);
 
 type FileAction = 'individual' | 'combine';
@@ -77,14 +79,14 @@ function resetOptionsOnFormatChange(group: FileGroup) {
     });
 }
 
-sample({ clock: initialize, fn: () => null, target: [$$main.pdfOptionsChanged, $$main.pdfExportOptionsChanged] });
+sample({ clock: initialize, fn: () => null, target: $$main.pdfExportOptionsChanged });
 sample({ clock: resetOptionsOnFormatChange('images'), target: $$main.imageOptionsChanged });
 sample({ clock: resetOptionsOnFormatChange('audio'), target: $$main.audioOptionsChanged });
 sample({ clock: resetOptionsOnFormatChange('videos'), target: $$main.videoOptionsChanged });
 
 const $groupedFiles = $$main.$appState.map((state) => groupFilesByType(state.files));
 
-const $canProceedToNextStep = combine($configState, $groupedFiles, (configState, groupedFiles) => {
+const $canProceedToNextStep = combine($configState, $groupedFiles, $compression, (configState, groupedFiles, compression) => {
     const currentGroup = configState.steps[configState.currentStepIndex];
     if (!currentGroup) {
         return false;
@@ -93,6 +95,8 @@ const $canProceedToNextStep = combine($configState, $groupedFiles, (configState,
     if (currentFiles.length === 0) {
         return false;
     }
+    const limit = compression[currentGroup];
+    if (limit) return 'quality' in limit || limitBytes(limit) !== null;
     const targetFormat = configState.selectedTargetFormats[currentGroup];
     if (!targetFormat) {
         return false;
@@ -137,12 +141,11 @@ sample({
     target: setTargetFormat,
 });
 
-// Keep compression as the default for PDF inputs.
 sample({
     clock: initialize,
     source: $groupedFiles,
     filter: (groups) => groups.pdf.length > 0,
-    fn: (): { group: FileGroup; format: FileFormat } => ({ group: 'pdf', format: 'pdf' }),
+    fn: (): { group: FileGroup; format: FileFormat } => ({ group: 'pdf', format: 'png' }),
     target: setTargetFormat,
 });
 
@@ -194,13 +197,16 @@ sample({
 });
 
 sample({
-    clock: setTargetFormat,
-    source: combine($$main.$appState, $groupedFiles),
-    fn: ([appState, grouped], { group, format }) => {
-        const filesInGroup = grouped[group] || [];
-        return filesInGroup.map((file) => ({
+    clock: [setTargetFormat, compressionChanged],
+    source: { grouped: $groupedFiles, config: $configState },
+    fn: ({ grouped, config }, selection) => {
+        const { group } = selection;
+        const compression = 'compression' in selection ? selection.compression : null;
+        const format = 'format' in selection ? selection.format : config.selectedTargetFormats[group];
+        return grouped[group].map((file) => ({
             fileId: file.id,
-            targetFormat: format,
+            targetFormat: compression ? file.format : format,
+            compression: compression ?? undefined,
         }));
     },
     target: $$main.updateFileTargetFormat,
@@ -250,7 +256,8 @@ sample({
 });
 
 export const $$configuration = {
-    $pdfExportTarget,
+    $compression,
+    compressionChanged,
     $pdfActions,
     actionChanged,
     $configState,

@@ -1,5 +1,7 @@
 import { PdfWorkspace } from './pdf-workspace';
-import { PdfExportSettingsDialog, PdfSettingsDialog } from './pdf-settings';
+import { CompressionControl } from './compression-control';
+import { defaultLimit, supportsCompression } from './compression';
+import { PdfExportSettingsDialog } from './pdf-settings';
 import { useUnit } from 'effector-react';
 import { supportsImageSettings } from '@moonvert/engine/image-settings';
 import { supportsAudioSettings } from '@moonvert/engine/audio-settings';
@@ -31,7 +33,7 @@ export function ConfigurationScreen() {
     const initialized = useUnit($$configuration.$initialized);
     const canProceed = useUnit($$configuration.$canProceedToNextStep);
 
-    const pdfExportTarget = useUnit($$configuration.$pdfExportTarget);
+    const compression = useUnit($$configuration.$compression);
     const pdfActions = useUnit($$configuration.$pdfActions);
     const actions = currentStepIndex === 0 ? pdfActions : null;
     const combining = actions?.combining;
@@ -48,7 +50,9 @@ export function ConfigurationScreen() {
     const currentStepNumber = currentStepIndex + 1;
     const isOnSummary = initialized && currentStepIndex === steps.length;
     const isSingleStep = steps.length === 1;
-    const compact = !!actions || currentGroup === 'pdf';
+    const canCompress = currentGroupFiles.length > 0 && currentGroupFiles.every((file) => supportsCompression(file.format));
+    const limit = compression[currentGroup];
+    const compact = !!actions || canCompress;
 
     const checkLicense = useCallback(() => {
         if (!licenseState) return false;
@@ -104,7 +108,7 @@ export function ConfigurationScreen() {
 
     const selectedFormat = selectedTargetFormats[currentGroup];
     const isPdf = currentGroup === 'pdf';
-    const exporting = isPdf && selectedFormat !== 'pdf';
+    const exporting = isPdf && !limit;
     const availableTargets = getAvailableTargetFormats(currentGroup).filter((format) => {
         if (isPdf) return format !== 'pdf';
         return currentGroup !== 'documents' || currentGroupFiles.some((file) => canConvertFileToFormat(file, format));
@@ -112,20 +116,20 @@ export function ConfigurationScreen() {
     const modes = [
         {
             label: isPdf ? 'Convert' : (actions?.individualLabel ?? 'Convert'),
-            active: !combining && (!isPdf || exporting),
+            active: !combining && !limit,
             select: () => {
                 $$configuration.actionChanged('individual');
-                if (isPdf) $$configuration.setTargetFormat({ group: 'pdf', format: pdfExportTarget });
+                if (limit) $$configuration.compressionChanged({ group: currentGroup, compression: null });
             },
         },
     ];
-    if (isPdf)
+    if (canCompress)
         modes.push({
             label: 'Compress',
-            active: !combining && !exporting,
+            active: !combining && !!limit,
             select: () => {
                 $$configuration.actionChanged('individual');
-                $$configuration.setTargetFormat({ group: 'pdf', format: 'pdf' });
+                if (!limit) $$configuration.compressionChanged({ group: currentGroup, compression: defaultLimit(currentGroup) });
             },
         });
     if (actions) modes.push({ label: actions.combineLabel, active: actions.combining, select: () => $$configuration.actionChanged('combine') });
@@ -133,14 +137,14 @@ export function ConfigurationScreen() {
 
     function getSubmitLabel() {
         if (actions?.combining) return actions.pdfOnly ? 'Merge PDFs' : 'Create PDF';
-        if (isSingleStep && isPdf && !exporting) return 'Compress';
-        return currentStepIndex === steps.length - 1 ? 'Convert' : 'Continue';
+        if (isSingleStep && limit) return 'Compress';
+        return isSingleStep ? 'Convert' : 'Continue';
     }
 
     const conversionAdjustedFiles = currentGroupFiles.map((file) => {
         return {
             ...file,
-            convertible: selectedFormat ? canConvertFileToFormat(file, selectedFormat) : true,
+            convertible: !limit && selectedFormat ? canConvertFileToFormat(file, selectedFormat) : true,
         };
     });
 
@@ -151,7 +155,7 @@ export function ConfigurationScreen() {
                     className={cn(
                         'gradient-bg relative flex w-full flex-col items-center px-0 pt-6.25',
                         isOnSummary ? 'h-full' : 'h-[320px] gap-6 rounded-b-[20px] pb-6',
-                        compact && 'h-52 shrink-0 rounded-b-3xl',
+                        compact && 'h-[220px] shrink-0 rounded-b-3xl',
                     )}
                 >
                     <div className="absolute top-0 left-0 size-full">
@@ -161,7 +165,7 @@ export function ConfigurationScreen() {
                         {compact ? (
                             <fieldset
                                 aria-label="File action"
-                                className="no-drag relative mt-[41px] grid min-w-[218px] auto-cols-fr grid-flow-col rounded-[8px] bg-white/10 p-[2px] text-[13px] text-white shadow-[inset_0_1px_2px_#0002] has-focus-visible:[&>span]:transition-none"
+                                className="no-drag relative mt-[53px] grid min-w-[218px] auto-cols-fr grid-flow-col rounded-[8px] bg-white/10 p-[2px] text-[13px] text-white shadow-[inset_0_1px_2px_#0002] has-focus-visible:[&>span]:transition-none"
                             >
                                 <span
                                     aria-hidden
@@ -187,7 +191,7 @@ export function ConfigurationScreen() {
                         {isOnSummary ? (
                             <SummaryScreenContent />
                         ) : combining ? (
-                            <p className="mt-[12px] text-[12px] leading-4 text-white/[0.72]">
+                            <p className="mt-[24px] text-[12px] leading-4 text-white/[0.72]">
                                 {actions.files.length === 1 ? 'One image, one PDF page' : `${actions.files.length} files into one PDF`}
                             </p>
                         ) : (
@@ -198,9 +202,9 @@ export function ConfigurationScreen() {
                                         <p className="text-popover-foreground text-2xl font-bold">{getGroupDisplayName(currentGroup)}</p>
                                     </div>
                                 )}
-                                <div className={cn('flex items-center gap-2', compact ? 'mt-[16px]' : 'mt-8')}>
-                                    {isPdf && !exporting ? (
-                                        <PdfSettingsDialog />
+                                <div className={cn('flex items-center gap-2', compact ? 'mt-[24px]' : 'mt-8')}>
+                                    {limit ? (
+                                        <CompressionControl group={currentGroup} value={limit} />
                                     ) : (
                                         <FormatCommandSelector
                                             availableTargets={availableTargets}
@@ -214,13 +218,13 @@ export function ConfigurationScreen() {
                                         />
                                     )}
                                     {exporting && selectedFormat && <PdfExportSettingsDialog key={selectedFormat} format={selectedFormat} />}
-                                    {currentGroup === 'audio' && selectedFormat && supportsAudioSettings(selectedFormat) && (
+                                    {!limit && currentGroup === 'audio' && selectedFormat && supportsAudioSettings(selectedFormat) && (
                                         <AudioSettingsDialog key={selectedFormat} format={selectedFormat} />
                                     )}
-                                    {currentGroup === 'videos' && selectedFormat && supportsVideoSettings(selectedFormat) && (
+                                    {!limit && currentGroup === 'videos' && selectedFormat && supportsVideoSettings(selectedFormat) && (
                                         <VideoSettingsDialog key={selectedFormat} format={selectedFormat} />
                                     )}
-                                    {currentGroup === 'images' && selectedFormat && supportsImageSettings(selectedFormat) && (
+                                    {!limit && currentGroup === 'images' && selectedFormat && supportsImageSettings(selectedFormat) && (
                                         <ImageSettingsDialog key={selectedFormat} format={selectedFormat} />
                                     )}
                                 </div>

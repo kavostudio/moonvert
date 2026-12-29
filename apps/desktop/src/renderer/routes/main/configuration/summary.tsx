@@ -6,6 +6,7 @@ import { $$configuration } from './model';
 
 export function SummaryScreenContent() {
     const { steps, selectedTargetFormats } = useUnit($$configuration.$configState);
+    const compression = useUnit($$configuration.$compression);
     const groupedFiles = useUnit($$configuration.$groupedFiles);
 
     return (
@@ -16,6 +17,8 @@ export function SummaryScreenContent() {
                 {steps.map((group) => {
                     const groupFiles = groupedFiles[group];
                     const targetFormat = selectedTargetFormats[group];
+                    const limit = compression[group];
+                    const output = limit ? ('quality' in limit ? limit.quality : `≤ ${limit.amount} ${limit.unit}`) : targetFormat;
                     const uniqueFormats = [...new Set(groupFiles.map((f) => f.format))];
                     const visibleFormats = uniqueFormats.slice(0, 2);
                     const remainingCount = Math.max(0, uniqueFormats.length - 2);
@@ -24,14 +27,16 @@ export function SummaryScreenContent() {
                         <div className="flex flex-col items-center gap-3" key={group}>
                             <div className="flex items-center gap-2 self-start">
                                 <p className="text-popover-foreground text-base">{getGroupDisplayName(group)}</p>
-                                <span className="text-muted-foreground-softer text-sm">{groupFiles.length} files</span>
+                                <span className="text-muted-foreground-softer text-sm">
+                                    {groupFiles.length} {groupFiles.length === 1 ? 'file' : 'files'}
+                                </span>
                             </div>
 
                             <div className="flex items-center gap-6">
                                 <div className="border-border-accent flex h-7 w-32 items-center gap-2.5 overflow-hidden rounded-[6px] border bg-transparent px-3 py-1.5">
                                     {visibleFormats.map((f, index, array) => {
                                         return (
-                                            <span className="text-popover-foreground overflow-hidden text-base text-ellipsis whitespace-nowrap" key={index}>
+                                            <span className="text-popover-foreground overflow-hidden text-base text-ellipsis whitespace-nowrap" key={f}>
                                                 .{f}
                                                 {index !== array.length - 1 ? ', ' : ''}
                                             </span>
@@ -55,7 +60,7 @@ export function SummaryScreenContent() {
                                 </div>
 
                                 <div className="border-border-accent flex h-7 w-32 items-center gap-2.5 overflow-hidden rounded-[6px] border bg-transparent px-3 py-1.5">
-                                    <p className="text-popover-foreground overflow-hidden text-base text-ellipsis">{targetFormat ?? 'Select'}</p>
+                                    <p className="text-popover-foreground overflow-hidden text-base text-ellipsis">{output ?? 'Select'}</p>
                                 </div>
                             </div>
                         </div>
@@ -67,6 +72,8 @@ export function SummaryScreenContent() {
 }
 
 export function SummaryScreenFooter() {
+    const { steps } = useUnit($$configuration.$configState);
+    const compression = useUnit($$configuration.$compression);
     return (
         <div className="border-border flex items-center justify-between border-t px-4.25 pt-4.25 pb-5">
             <Button onClick={() => $$configuration.previousStep()} variant="accent-secondary-foreground">
@@ -80,7 +87,7 @@ export function SummaryScreenFooter() {
                 }}
                 variant="default"
             >
-                Convert all
+                {steps.every((group) => compression[group]) ? 'Compress all' : steps.some((group) => compression[group]) ? 'Start' : 'Convert all'}
             </Button>
         </div>
     );

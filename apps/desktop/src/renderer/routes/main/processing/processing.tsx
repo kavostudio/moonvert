@@ -132,7 +132,7 @@ export function ProcessingScreen() {
                         <div className="absolute top-[calc(50%-10px)] left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 text-center">
                             <p className="text-popover-foreground text-[78px] leading-21.5 transition-all">{formattedProgress}%</p>
                             <p className="text-muted-foreground-softer dark:text-muted-foreground-softer text-base whitespace-pre-wrap">
-                                {allFilesProcessed ? 'Processed' : 'Converting'} {processedFiles}/{totalFiles} files
+                                {allFilesProcessed ? 'Processed' : files.every((file) => file.compression) ? 'Compressing' : 'Converting'} {processedFiles}/{totalFiles} files
                             </p>
                         </div>
 
