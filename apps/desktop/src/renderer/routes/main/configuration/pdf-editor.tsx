@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import { RotateCw, Scissors, Trash2, Undo2 } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { RotateCw, Trash2, Undo2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from 'renderer/components/ui/dialog';
-import { cn } from 'renderer/lib/utils';
 import { useUnit } from 'effector-react';
 import { Button } from 'renderer/components/ui/button';
 import { $$configuration } from './model';
 import { createPreviews, Thumbnail } from './pdf-thumbnail';
 import { initialDraft, outputPages } from './page-edits';
+
+const PdfPageGrid = lazy(() => import('./pdf-page-grid'));
 
 export function usePdfEditor(file?: { id: string; path?: string }) {
     const session = useUnit($$configuration.$pageSession);
@@ -86,9 +87,6 @@ export function PageTools({ editor }: { editor: Editor }) {
 export function PdfEditor({ editor, name }: { editor: Editor; name: string }) {
     const { pages, selected, current, dispatch, canUndo, error } = editor;
     const [preview, setPreview] = useState<number>();
-    const [target, setTarget] = useState<number>();
-    const drag = useRef<number | null>(null);
-    const chosen = new Set(selected);
     const page = pages.find((p) => p.index === preview);
     if (!current)
         return (
@@ -110,69 +108,9 @@ export function PdfEditor({ editor, name }: { editor: Editor; name: string }) {
                     {selected.length ? 'Deselect' : 'Select all'}
                 </button>
             </div>
-            <div className="grid min-h-0 grid-cols-4 gap-y-4 overflow-y-auto px-3 py-2">
-                {pages.map(({ index, rotation, splitBefore }, position) => (
-                    <div key={index} className="relative flex justify-center">
-                        <button
-                            type="button"
-                            aria-label={`Page ${index + 1}`}
-                            aria-pressed={chosen.has(index)}
-                            draggable
-                            title="Space to preview · Option + arrows to move"
-                            className={cn(
-                                target === index && 'ring-primary bg-primary/10 ring-2',
-                                'aria-pressed:bg-primary/15 aria-pressed:ring-primary flex cursor-grab flex-col items-center gap-1 rounded-md p-1 text-sm hover:bg-white/5 active:cursor-grabbing aria-pressed:ring-2',
-                            )}
-                            onClick={(e) => dispatch({ type: 'select', index, range: e.shiftKey })}
-                            onKeyDown={(e) => {
-                                if (e.code === 'Space') {
-                                    e.preventDefault();
-                                    setPreview(index);
-                                }
-                                if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-                                    e.preventDefault();
-                                    dispatch({ type: 'move', index, to: position + (e.key === 'ArrowLeft' ? -1 : 1) });
-                                }
-                            }}
-                            onDragStart={(e) => {
-                                drag.current = index;
-                                e.dataTransfer.effectAllowed = 'move';
-                            }}
-                            onDragEnd={() => {
-                                setTarget(undefined);
-                                drag.current = null;
-                            }}
-                            onDragOver={(e) => {
-                                e.preventDefault();
-                                if (drag.current !== null) setTarget(index);
-                            }}
-                            onDragLeave={() => setTarget(undefined)}
-                            onDrop={(e) => {
-                                e.preventDefault();
-                                if (drag.current !== null) dispatch({ type: 'move', index: drag.current, to: position });
-                                setTarget(undefined);
-                                drag.current = null;
-                            }}
-                        >
-                            <Thumbnail document={current} index={index} rotation={rotation} />
-                            {index + 1}
-                        </button>
-                        {position > 0 && (
-                            <button
-                                type="button"
-                                aria-label={`Split before page ${index + 1}`}
-                                aria-pressed={splitBefore}
-                                className="text-primary absolute top-0 left-0 flex h-32 w-8 -translate-x-1/2 cursor-pointer flex-col items-center gap-1 opacity-0 hover:opacity-100 focus-visible:opacity-100 aria-pressed:opacity-100 motion-safe:transition-opacity"
-                                onClick={() => dispatch({ type: 'split', index })}
-                            >
-                                <span className="flex-1 border-l border-dashed border-current" />
-                                <Scissors size={15} />
-                                <span className="flex-1 border-l border-dashed border-current" />
-                            </button>
-                        )}
-                    </div>
-                ))}
-            </div>
+            <Suspense fallback={<p className="text-muted text-center">Loading pages…</p>}>
+                <PdfPageGrid pages={pages} selected={selected} current={current} onPreview={setPreview} />
+            </Suspense>
             <Dialog
                 open={!!page}
                 onOpenChange={(open) => {

@@ -31,7 +31,7 @@ export function createPreviews(path: string, first: string) {
     return { offscreen, cached: (index: number) => previews.get(index), load };
 }
 
-type Previews = ReturnType<typeof createPreviews>;
+export type Previews = ReturnType<typeof createPreviews>;
 function useThumbnail({ offscreen, cached, load }: Previews, index: number) {
     const ref = useRef<HTMLSpanElement>(null);
     const [src, setImage] = useState<string | null | undefined>(() => cached(index));

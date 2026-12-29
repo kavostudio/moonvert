@@ -40,6 +40,7 @@
         "@imagemagick/magick-wasm": "^0.0.37"
     },
     "devDependencies": {
+        "@dnd-kit/react": "0.5.4",
         "@radix-ui/react-dialog": "^1.1.15",
         "@radix-ui/react-popover": "^1.1.15",
         "@radix-ui/react-slot": "^1.2.4",
