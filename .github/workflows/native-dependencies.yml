@@ -30,6 +30,10 @@ jobs:
     build:
         runs-on: macos-26
         timeout-minutes: 60
+        permissions:
+            contents: read
+            actions: read
+            attestations: read
         outputs:
             key: ${{ steps.native.outputs.key }}
         steps:
@@ -37,10 +41,19 @@ jobs:
               with:
                   persist-credentials: false
             - run: bash scripts/test-native-bundle.sh
-            - run: rustup toolchain install 1.93.0 --profile minimal
-            - run: bash scripts/build-all-binaries.sh
+            - name: Restore unchanged tools from an attested build
               env:
-                  RUSTUP_TOOLCHAIN: '1.93.0'
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  test ! -e dist
+                  bash scripts/native-bundle.sh restore || echo "::warning::Could not restore verified tools. Rebuilding from source."
+            - name: Install Rust for Office
+              if: hashFiles('dist/office2pdf/darwin-arm64/office2pdf') == ''
+              run: |
+                  version=$(cat scripts/office2pdf-rust-version)
+                  rustup toolchain install "$version" --profile minimal
+                  echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"
+            - run: bash scripts/build-all-binaries.sh --reuse
             - id: native
               run: echo "key=$(head -n 1 dist/native.sha256)" >> "$GITHUB_OUTPUT"
             - name: Archive verified executables and dependency locks
