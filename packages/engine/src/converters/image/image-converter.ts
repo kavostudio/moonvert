@@ -38,7 +38,8 @@ const convert: ConverterFunction<ImageConversionRequest> = async (request, onPro
         if (!result.success) return { fileId, success: false, error: result.error };
         progress.processing(75, 'Finalizing conversion...');
 
-        const suggestedFileName = generateSuggestedFileName(sourcePath, targetFormat);
+        const name = generateSuggestedFileName(sourcePath, targetFormat);
+        const suggestedFileName = settings?.edit ? name.replace(/(\.[^.]+)$/, ' - Edited$1') : name;
 
         progress.complete({
             tempPath: outputPath,

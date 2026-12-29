@@ -1,3 +1,4 @@
+import { originalImage, type ImageDraft } from './image-edits';
 import { combine, createEvent, createStore, sample } from 'effector';
 import type { FileFormat } from '@moonvert/engine/types';
 import { canCombinePdf } from '@moonvert/engine/pdf-settings';
@@ -34,6 +35,14 @@ const inputChanged = $$main.$appState.map(({ files }) => (files.length === 1 ? f
 const $editingId = createStore<string | null>(null)
     .on(editingChanged, (_, id) => id)
     .reset(inputChanged);
+const imageChanged = createEvent<ImageDraft>();
+const undoImage = createEvent();
+const redoImage = createEvent();
+const $imageHistory = createStore<{ past: ImageDraft[]; future: ImageDraft[] }>({ past: [originalImage], future: [] })
+    .reset(inputChanged)
+    .on(imageChanged, ({ past }, draft) => ({ past: [...past.slice(-undoLimit), draft], future: [] }))
+    .on(undoImage, ({ past, future }) => (past.length > 1 ? { past: past.slice(0, -1), future: [past[past.length - 1], ...future] } : undefined))
+    .on(redoImage, ({ past, future }) => (future.length ? { past: [...past, future[0]], future: future.slice(1) } : undefined));
 const $pageSession = createStore<EditorSession | null>(null)
     .reset(inputChanged)
     .on(pagesLoaded, (session, { fileId, count }) => {
@@ -282,6 +291,10 @@ sample({
 
 export const $$configuration = {
     $editingId,
+    $imageHistory,
+    imageChanged,
+    undoImage,
+    redoImage,
     editingChanged,
     $pageSession,
     pagesLoaded,
