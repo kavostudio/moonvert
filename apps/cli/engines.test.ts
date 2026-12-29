@@ -191,21 +191,30 @@ test('publishing reuses matching releases and only treats HTTP 404 as absent', a
             name: name + '-darwin-arm64.gz', state: 'uploaded', size: pin.downloadSize, digest: 'sha256:' + pin.archiveDigest
         }));
         if (process.env.MISMATCH) assets[1].digest = 'wrong';
-        global.fetch = async () => Response.json({ tag_name: tag, assets }, { status: Number(process.env.STATUS) });
+        require('node:timers/promises').setTimeout = async () => {};
+        const statuses = process.env.STATUS.split(',').map(Number);
+        global.fetch = async () => {
+            if (!statuses.length) throw new Error('Unexpected request');
+            return Response.json({ tag_name: tag, assets }, { status: statuses.shift() });
+        };
     `,
     );
-    const verify = (status: number, { publishing = false, mismatch = false } = {}) =>
-        execFileSync(process.execPath, ['--require', mock, resolve('../../scripts/verify-engine-release.cjs'), storage.manifest, ...(publishing ? ['--allow-missing'] : [])], {
+    const verify = (statuses: number[], flag?: '--allow-missing' | '--wait-for-release', { mismatch = false } = {}) =>
+        execFileSync(process.execPath, ['--require', mock, resolve('../../scripts/verify-engine-release.cjs'), storage.manifest, ...(flag ? [flag] : [])], {
             cwd,
             encoding: 'utf8',
             stdio: 'pipe',
-            env: { STATUS: String(status), MISMATCH: mismatch ? 'yes' : '' },
+            env: { STATUS: statuses.join(','), MISMATCH: mismatch ? 'yes' : '' },
         });
-    assert.match(verify(200, { publishing: true }), /Verified/);
-    assert.equal(verify(404, { publishing: true }).trim(), 'missing');
-    assert.throws(() => verify(404), /HTTP 404/);
-    assert.throws(() => verify(403, { publishing: true }), /HTTP 403/);
-    assert.throws(() => verify(200, { publishing: true, mismatch: true }), /mismatched geospatial/);
+    assert.match(verify([200], '--allow-missing'), /Verified/);
+    assert.equal(verify([404], '--allow-missing').trim(), 'missing');
+    assert.throws(() => verify([404]), /HTTP 404/);
+    assert.throws(() => verify([403], '--allow-missing'), /HTTP 403/);
+    assert.throws(() => verify([200], '--allow-missing', { mismatch: true }), /mismatched geospatial/);
+    assert.match(verify([404, 404, 200], '--wait-for-release'), /Verified/);
+    assert.throws(() => verify([404, 403], '--wait-for-release'), /HTTP 403/);
+    assert.throws(() => verify([404, 200], '--wait-for-release', { mismatch: true }), /mismatched geospatial/);
+    assert.throws(() => verify([404, 404, 404, 404, 404, 404], '--wait-for-release'), /HTTP 404/);
 });
 
 test('mixed engines queue consent and skip canceled work', async (t) => {

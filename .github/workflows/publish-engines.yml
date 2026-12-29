@@ -40,4 +40,4 @@ jobs:
                     --target "$GITHUB_SHA" --prerelease \
                     --title "Optional engines for Apple Silicon ($ENGINE_TAG)" \
                     --notes "Office, Pandoc and geospatial conversion engines for Moonvert. These files are downloaded by the app."
-                  dist/node/darwin-arm64/node scripts/verify-engine-release.cjs dist/distribution/engines.json
+                  dist/node/darwin-arm64/node scripts/verify-engine-release.cjs dist/distribution/engines.json --wait-for-release
