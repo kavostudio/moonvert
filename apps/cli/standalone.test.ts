@@ -355,13 +355,18 @@ function samplePdf(catalog = '', text = '') {
         `<< /Type /XObject /Subtype /Image /Width 256 /Height 256 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length ${pixels.length} >>\nstream\n${pixels}\nendstream`,
         `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
     ];
+    return pdfFromObjects(objects);
+}
+
+function pdfFromObjects(objects: string[]) {
+    const size = objects.length + 1;
     let pdf = '%PDF-1.4\n';
     const offsets = objects.map((object, index) => {
         const offset = pdf.length;
         pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
         return `${String(offset).padStart(10, '0')} 00000 n \n`;
     });
-    return pdf + `xref\n0 6\n0000000000 65535 f \n${offsets.join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`;
+    return `${pdf}xref\n0 ${size}\n0000000000 65535 f \n${offsets.join('')}trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`;
 }
 
 test('PDF compression preserves originals and rejects protected documents and impossible limits', async (t) => {
@@ -511,4 +516,78 @@ test('PDF export renders each page and extracts selectable text without OCR', as
     }
     assert.deepEqual(execFileSync('unzip', ['-Z1', range.tempPath], { encoding: 'utf8' }).trim().split('\n').sort(), ['Page-0001.png', 'Page-0002.png']);
     assert.equal((await readdir(join(cwd, 'out'))).length, 8);
+});
+
+test('PDF page edits preserve text and order, split files and reject partial output', async (t) => {
+    const cwd = await mkdtemp(join(tmpdir(), 'moonvert pages '));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const root = resolve('../../dist/standalone');
+    const sourcePath = 'two pages.pdf';
+    await writeFile(join(cwd, 'one.pdf'), samplePdf('', 'First'));
+    await writeFile(join(cwd, 'two.pdf'), samplePdf('', 'Second'));
+    execFileSync(join(root, 'moonvert-native/darwin-arm64/moonvert-native'), ['pdf', 'merge', sourcePath, 'one.pdf', 'two.pdf'], { cwd });
+    const original = await readFile(join(cwd, sourcePath));
+    const first = { index: 0, rotation: 0, splitBefore: false };
+    const second = { index: 1, rotation: 90, splitBefore: false };
+    const conversions = [
+        [second, first],
+        [first, { ...second, splitBefore: true }],
+        [first, { ...second, index: 2, splitBefore: true }],
+    ].map((pages, i) => ({ fileId: String(i), sourcePath, sourceFormat: 'pdf', targetFormat: 'pdf', pdfOptions: { pages } }));
+    const child = spawnSync(join(root, 'moonvert'), ['convert'], { cwd, encoding: 'utf8', input: JSON.stringify({ outputDirectory: 'out', conversions }) });
+    assert.equal(child.status, 1, child.stderr);
+    const success = z.object({ success: z.literal(true), tempPath: z.string() });
+    const {
+        results: [edited, split],
+    } = z
+        .object({ results: z.tuple([success, success, z.object({ success: z.literal(false), error: z.string().regex(/outside/) })]) })
+        .parse(JSON.parse(child.stdout.trim().split('\n').at(-1) ?? ''));
+    execFileSync('/usr/bin/unzip', ['-q', split.tempPath], { cwd });
+    const inspect = `import PDFKit
+for path in CommandLine.arguments.dropFirst() {
+let pdf=PDFDocument(url:URL(fileURLWithPath:path))!
+for i in 0..<pdf.pageCount {
+let page=pdf.page(at:i)!
+print(page.string!.trimmingCharacters(in:.whitespacesAndNewlines),page.rotation)
+}
+}`;
+    assert.equal(
+        execFileSync('swift', ['-', edited.tempPath, 'Part-0001.pdf', 'Part-0002.pdf'], { cwd, input: inspect, encoding: 'utf8' }).trim(),
+        'Second 90\nFirst 0\nFirst 0\nSecond 90',
+    );
+    assert.deepEqual(await readFile(join(cwd, sourcePath)), original);
+    assert.equal((await readdir(join(cwd, 'out'))).length, 2);
+});
+
+test('PDF navigation follows reordered pages and excludes destinations in another part', async (t) => {
+    const cwd = await mkdtemp(join(tmpdir(), 'moonvert navigation '));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const helper = resolve('../../dist/standalone/moonvert-native/darwin-arm64/moonvert-native');
+    const input = pdfFromObjects([
+        '<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R >>',
+        '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 60 60] /Resources <<>> /Contents [] /Annots [7 0 R 8 0 R] >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 60 60] /Resources <<>> /Contents [] >>',
+        '<< /Type /Outlines /First 6 0 R /Last 6 0 R /Count 1 >>',
+        '<< /Title (Next) /Parent 5 0 R /Dest [4 0 R /XYZ 0 60 null] >>',
+        '<< /Type /Annot /Subtype /Link /Rect [0 0 20 10] /Dest [4 0 R /XYZ 0 60 null] >>',
+        '<< /Type /Annot /Subtype /Link /Rect [0 15 20 25] /A << /S /URI /URI (https://example.com/) >> >>',
+    ]);
+    await writeFile(join(cwd, 'input.pdf'), input);
+    const first = { index: 0, rotation: 90, splitBefore: false };
+    const second = { index: 1, rotation: 0, splitBefore: false };
+    for (const [folder, pages] of Object.entries({ reordered: [second, first], split: [first, { ...second, splitBefore: true }] })) {
+        await mkdir(join(cwd, folder));
+        await writeFile(join(cwd, folder, 'pages.json'), JSON.stringify(pages));
+        execFileSync(helper, ['pdf', 'pages', folder, 'input.pdf'], { cwd });
+    }
+    const inspect = `import PDFKit
+for (file,index) in [("reordered",1),("split",0)] {
+let pdf = PDFDocument(url:URL(fileURLWithPath:file+"/Part-0001.pdf"))!
+let links = pdf.page(at:index)!.annotations
+let bookmark = pdf.outlineRoot?.child(at:0)?.destination?.page
+let target = links.compactMap { $0.destination?.page }.first
+print(bookmark.map { pdf.index(for:$0) } ?? -1, target.map { pdf.index(for:$0) } ?? -1, links.count)
+}`;
+    assert.equal(execFileSync('swift', ['-'], { cwd, input: inspect, encoding: 'utf8' }).trim(), '0 0 2\n-1 -1 1');
 });

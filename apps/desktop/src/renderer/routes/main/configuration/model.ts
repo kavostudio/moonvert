@@ -2,6 +2,7 @@ import { combine, createEvent, createStore, sample } from 'effector';
 import type { FileFormat } from '@moonvert/engine/types';
 import { canCombinePdf } from '@moonvert/engine/pdf-settings';
 import { $$main, type PdfInput } from '../model';
+import { editPages, initialDraft, type PageDraft, type PageAction } from './page-edits';
 import { limitBytes, type Compression } from './compression';
 import type { FileGroup } from './helpers';
 import { groupFilesByType } from './helpers';
@@ -22,6 +23,30 @@ const compressionChanged = createEvent<{ group: FileGroup; compression: Compress
 const $compression = createStore<Partial<Record<FileGroup, Compression | null>>>({})
     .on(compressionChanged, (state, { group, compression }) => ({ ...state, [group]: compression }))
     .reset(initialize, reset);
+
+const undoLimit = 20;
+type EditorSession = { fileId: string; count: number; draft: PageDraft; history: PageDraft[] };
+const editingChanged = createEvent<string | null>();
+const pagesLoaded = createEvent<{ fileId: string; count: number }>();
+const pageAction = createEvent<PageAction | { type: 'undo' }>();
+// Keep the draft across processing, cancellation and Back. A different input starts a new session.
+const inputChanged = $$main.$appState.map(({ files }) => (files.length === 1 ? files[0].id : null)).updates;
+const $editingId = createStore<string | null>(null)
+    .on(editingChanged, (_, id) => id)
+    .reset(inputChanged);
+const $pageSession = createStore<EditorSession | null>(null)
+    .reset(inputChanged)
+    .on(pagesLoaded, (session, { fileId, count }) => {
+        if (session?.fileId === fileId && session.count === count) return session;
+        return { fileId, count, draft: initialDraft(count), history: [] };
+    })
+    .on(pageAction, (session, action) => {
+        if (!session) return session;
+        const { draft, history } = session;
+        if (action.type === 'undo') return { ...session, draft: history.at(-1) ?? draft, history: history.slice(0, -1) };
+        const next = editPages(draft, action);
+        return { ...session, draft: next, history: next.pages === draft.pages ? history : [...history, draft].slice(-undoLimit) };
+    });
 
 type FileAction = 'individual' | 'combine';
 const actionChanged = createEvent<FileAction>();
@@ -256,6 +281,11 @@ sample({
 });
 
 export const $$configuration = {
+    $editingId,
+    editingChanged,
+    $pageSession,
+    pagesLoaded,
+    pageAction,
     $compression,
     compressionChanged,
     $pdfActions,

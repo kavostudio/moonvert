@@ -28,7 +28,9 @@ export function CompleteScreen() {
 
     const totalSizeBytes = completedFiles.reduce((sum, file) => sum + file.convertedSize, 0);
     const originalSize = completedFiles.reduce((sum, file) => sum + file.size, 0);
+    const edited = completedFiles.find((file) => file.pageEdits);
     const compareSizes =
+        !edited &&
         originalSize > 0 &&
         completedFiles.every(
             (file) =>
@@ -110,7 +112,9 @@ export function CompleteScreen() {
                         <FolderCheck className="text-popover-foreground size-20" strokeWidth={1.5} />
                     </div>
 
-                    <h2 className="text-popover-foreground mb-0.5 text-lg font-medium">{files.every((file) => file.compression) ? 'Compression results' : 'Converted files'}</h2>
+                    <h2 className="text-popover-foreground mb-0.5 max-w-[85vw] truncate text-lg font-medium">
+                        {edited?.suggestedFileName ?? (files.every((file) => file.compression) ? 'Compression results' : 'Converted files')}
+                    </h2>
                     <p className="text-muted-foreground-softer mb-9 text-base">{compareSizes ? describeMediaSizes(originalSize, totalSizeBytes) : formatBytes(totalSizeBytes)}</p>
 
                     {completedFiles.length > 0 && (

@@ -1,4 +1,4 @@
-import { pdfExportFormat, type PdfExportFormat, type PdfExportOptions } from '@moonvert/engine/pdf-settings';
+import { pdfExportFormat, type PdfExportFormat, type PdfExportOptions, type PdfPageEdits } from '@moonvert/engine/pdf-settings';
 import type { AudioOptions } from '@moonvert/engine/audio-settings';
 import type { VideoOptions } from '@moonvert/engine/video-settings';
 import { createEffect, createEvent, createStore, sample } from 'effector';
@@ -67,39 +67,40 @@ export type FileWithMetadata = {
     name: string;
     size: number;
     path?: string;
-    compression?: Compression;
+
     isBundle?: boolean; // True for shapefiles
     bundleFiles?: string[]; // List of component extensions
 
     format: FileFormat;
 
     state: FileState;
-} & (
-    | {
-          state: 'idle';
-      }
-    | ({
-          state: 'ready';
-          convertible: boolean;
-      } & Formats)
-    | ({
-          state: 'converting';
-          progress: number;
-      } & Formats)
-    | ({
-          state: 'completed';
-          resultPath: string;
-          isSaving?: boolean;
-          suggestedFileName: string;
-          convertedSize: number;
-          progress: 100;
-      } & Formats)
-    | ({
-          state: 'failed';
-          declined?: boolean;
-          message: string;
-      } & Formats)
-);
+} & ({ compression?: Compression; pageEdits?: never } | { compression?: never; pageEdits: PdfPageEdits }) &
+    (
+        | {
+              state: 'idle';
+          }
+        | ({
+              state: 'ready';
+              convertible: boolean;
+          } & Formats)
+        | ({
+              state: 'converting';
+              progress: number;
+          } & Formats)
+        | ({
+              state: 'completed';
+              resultPath: string;
+              isSaving?: boolean;
+              suggestedFileName: string;
+              convertedSize: number;
+              progress: 100;
+          } & Formats)
+        | ({
+              state: 'failed';
+              declined?: boolean;
+              message: string;
+          } & Formats)
+    );
 
 export type FailedFile = FileWithMetadata & { state: 'failed' };
 
@@ -145,6 +146,8 @@ const $audioOptions = createStore<AudioOptions | null>(null)
     .reset(resetWizard, clearFiles);
 
 const startConversion = createEvent();
+const editPdf = createEvent<{ fileId: string; pages: PdfPageEdits }>();
+const pageEditStarted = createEvent<PdfPageEdits>();
 const mergePdf = createEvent<{ files: PdfInput[]; fileId: string }>();
 
 const cancelAllConversions = createEvent();
@@ -168,6 +171,12 @@ const setFileSaving = createEvent<{
 const cancelAllConversionsFx = createEffect(async () => {
     await window.App.conversion.cancelAllConversions();
 });
+
+function getPdfOptions(file: FileWithMetadata, maxBytes: number | undefined) {
+    if (file.pageEdits) return { pages: file.pageEdits };
+    if (file.compression && 'quality' in file.compression) return file.compression;
+    if (maxBytes) return { maxBytes };
+}
 
 const convertFx = createEffect(async () => {
     const state = $appState.getState();
@@ -212,7 +221,7 @@ const convertFx = createEffect(async () => {
                     ...baseRequest,
                     sourceFormat: file.format,
                     targetFormat: file.targetFormat,
-                    pdfOptions: compression && 'quality' in compression ? compression : maxBytes ? { maxBytes } : undefined,
+                    pdfOptions: getPdfOptions(file, maxBytes),
                 };
             }
             if (isConvertableImageFormat(file.format) && isImageTargetFormat(file.targetFormat)) {
@@ -263,6 +272,13 @@ const $appState = createStore<AppState>({
     currentScreen: Screens.Home,
     files: [],
 })
+    .on(
+        pageEditStarted,
+        ({ files: [file] }, pageEdits): AppState => ({
+            currentScreen: Screens.Processing,
+            files: [{ ...file, format: 'pdf', pageEdits, compression: undefined, targetFormat: 'pdf', state: 'converting', progress: 0 }],
+        }),
+    )
     .on(
         mergePdf,
         (_, { files, fileId }): AppState => ({
@@ -340,7 +356,7 @@ sample({
                 const update = updateMap.get(file.id);
                 if (!update) return file;
                 const { targetFormat, compression } = update;
-                if (!targetFormat) return { ...file, state: 'idle', compression: undefined };
+                if (!targetFormat) return { ...file, state: 'idle', compression: undefined, pageEdits: undefined };
 
                 if (
                     (file.format === 'pdf' && pdfExportFormat.safeParse(targetFormat).success) ||
@@ -356,6 +372,7 @@ sample({
                         ...file,
                         format: file.format,
                         targetFormat,
+                        pageEdits: undefined,
                         compression,
                         state: 'ready',
                         convertible: canConvertFileToFormat(file, targetFormat),
@@ -409,7 +426,7 @@ sample({
         return {
             ...state,
             files: state.files.map((file) => {
-                if (file.state === 'idle' || file.id !== fileId) return file;
+                if (file.state !== 'converting' || file.id !== fileId) return file;
 
                 if (progress.status === 'processing') {
                     return {
@@ -479,7 +496,16 @@ sample({
 });
 
 sample({
-    clock: [startConversion, mergePdf],
+    clock: editPdf,
+    source: $appState,
+    filter: ({ files, currentScreen }, { fileId }) =>
+        currentScreen === Screens.Configuration && files.length === 1 && files[0].format === 'pdf' && files[0].id === fileId && !!files[0].path,
+    fn: (_, { pages }) => pages,
+    target: pageEditStarted,
+});
+
+sample({
+    clock: [startConversion, mergePdf, pageEditStarted],
     target: convertFx,
 });
 
@@ -536,7 +562,7 @@ const $allFilesProcessed = createStore<boolean>(false).on([$appState.map((state)
 sample({
     source: $appState,
     clock: $allFilesProcessed,
-    filter: (_, isProcessed) => isProcessed === true,
+    filter: (state, isProcessed) => state.currentScreen === Screens.Processing && isProcessed,
     fn: (state) => {
         const failed = state.files.filter((f) => f.state === 'failed').length;
 
@@ -581,6 +607,7 @@ export const $$main = {
     updateFileTargetFormat,
 
     startConversion,
+    editPdf,
     mergePdf,
     cancelAllConversions,
     updateFileProgress,
