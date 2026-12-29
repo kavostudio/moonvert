@@ -2,12 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { cn } from 'renderer/lib/utils';
 
 const cacheLimit = 32;
-const releaseDelayMs = 500;
 
 // Each preview launches the native helper. Queue visible thumbnails instead of spawning one process per page.
-
 export function createPreviews(path: string, first: string) {
     const previews = new Map([[0, first]]);
+    const offscreen = new Map<number, () => void>();
     let queue = Promise.resolve();
     function load(index: number, visible: () => boolean) {
         const request = queue.then(async () => {
@@ -15,33 +14,41 @@ export function createPreviews(path: string, first: string) {
             const jpeg = previews.get(index) ?? (await window.App.file.previewPage({ path, index }).catch(() => null))?.jpeg;
             if (jpeg) {
                 previews.set(index, jpeg);
-                if (previews.size > cacheLimit) previews.delete(previews.keys().next().value ?? index);
+                if (previews.size > cacheLimit) {
+                    const oldest = previews.keys().next().value;
+                    if (oldest !== undefined) {
+                        previews.delete(oldest);
+                        offscreen.get(oldest)?.();
+                        offscreen.delete(oldest);
+                    }
+                }
             }
             return jpeg ?? null;
         });
         queue = request.then(() => undefined);
         return request;
     }
-    return { cached: (index: number) => previews.get(index), load };
+    return { offscreen, cached: (index: number) => previews.get(index), load };
 }
 
 type Previews = ReturnType<typeof createPreviews>;
-function useThumbnail({ cached, load }: Previews, index: number) {
+function useThumbnail({ offscreen, cached, load }: Previews, index: number) {
     const ref = useRef<HTMLSpanElement>(null);
     const [src, setImage] = useState<string | null | undefined>(() => cached(index));
     useEffect(() => {
         if (!ref.current) return;
         let visible = false;
-        let release: ReturnType<typeof setTimeout>;
+
         const observer = new IntersectionObserver(
             ([entry]) => {
                 visible = entry.isIntersecting;
-                clearTimeout(release);
                 if (!visible) {
-                    // Moving a keyed tile can briefly interrupt its intersection with the grid.
-                    release = setTimeout(() => setImage(undefined), releaseDelayMs);
+                    // A drag can transiently hide a tile. Release it only when its cache entry leaves.
+                    if (cached(index)) offscreen.set(index, () => setImage(undefined));
+                    else setImage(undefined);
                     return;
                 }
+                offscreen.delete(index);
                 const image = cached(index);
                 if (image) {
                     setImage(image);
@@ -56,10 +63,10 @@ function useThumbnail({ cached, load }: Previews, index: number) {
         observer.observe(ref.current);
         return () => {
             visible = false;
-            clearTimeout(release);
+            offscreen.delete(index);
             observer.disconnect();
         };
-    }, [load, cached, index]);
+    }, [offscreen, load, cached, index]);
     return { ref, src };
 }
 
